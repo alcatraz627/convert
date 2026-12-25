@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 180" width="640" height="180" role="img" aria-label="Convert: a file in, the kind you need out">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1A9E99"/>
+      <stop offset="1" stop-color="#5C61DB"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="180" rx="20" fill="url(#g)"/>
+  <g transform="translate(44 34)">
+    <rect width="78" height="96" rx="12" fill="#fff"/>
+    <rect x="12" y="14" width="54" height="12" rx="4" fill="#1A9E99"/>
+    <g fill="#1A9E99" opacity="0.3">
+      <rect x="12" y="34" width="15" height="10" rx="3"/><rect x="31" y="34" width="15" height="10" rx="3"/><rect x="50" y="34" width="16" height="10" rx="3"/>
+      <rect x="12" y="50" width="15" height="10" rx="3"/><rect x="31" y="50" width="15" height="10" rx="3"/><rect x="50" y="50" width="16" height="10" rx="3"/>
+      <rect x="12" y="66" width="15" height="10" rx="3"/><rect x="31" y="66" width="15" height="10" rx="3"/><rect x="50" y="66" width="16" height="10" rx="3"/>
+    </g>
+  </g>
+  <path d="M140 82 h44 m-14 -14 l14 14 l-14 14" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <g transform="translate(204 34)">
+    <rect width="78" height="96" rx="12" fill="#fff"/>
+    <rect x="10" y="14" width="58" height="54" rx="6" fill="#5C61DB" opacity="0.25"/>
+    <circle cx="52" cy="30" r="8" fill="#FFCC00"/>
+    <path d="M10 68 l20 -28 l14 16 l9 -9 l15 21 z" fill="#5C61DB"/>
+    <rect x="10" y="76" width="40" height="7" rx="3.5" fill="#5C61DB" opacity="0.3"/>
+  </g>
+  <g fill="#fff" font-family="-apple-system, Helvetica, sans-serif">
+    <text x="320" y="86" font-size="44" font-weight="700">Convert</text>
+    <text x="322" y="116" font-size="15" opacity="0.9">A file in, the kind you need out</text>
+  </g>
+</svg>

@@ -1,0 +1,49 @@
+{
+ "suites": [
+  {
+   "name": "self-test",
+   "run": "./build.sh --test",
+   "set": "core",
+   "count": "(\\d+) checks passed",
+   "alone": true,
+   "proves": "the app offers the pairs the commands claim, and its own path through them: round trip, refusals, many files, stop, paste, headless"
+  },
+  {
+   "name": "live",
+   "run": "./build.sh --install && bash tests/live.sh",
+   "set": "full",
+   "alone": true,
+   "proves": "the installed app opens with a file, takes one from Finder, closes and leaves no process"
+  }
+ ],
+ "breaks": [
+  {
+   "name": "a made-up pair is offered",
+   "file": "Sources/convert/Engine/Catalog.swift",
+   "find": "return c.pairs.filter { $0.from == from }.map { Offer(tool: c.tool, pair: $0) }",
+   "replace": "return c.pairs.filter { $0.from == from && $0.to != \"baz\" }.map { Offer(tool: c.tool, pair: $0) }",
+   "suite": "self-test"
+  },
+  {
+   "name": "stop reaches the command",
+   "file": "Sources/convert/Engine/Tools.swift",
+   "find": "posix_spawnattr_setsigmask(&attr, &none)",
+   "replace": "_ = none",
+   "suite": "self-test"
+  },
+  {
+   "name": "one failure does not stop the rest",
+   "file": "Sources/convert/Store.swift",
+   "find": "self.progress.done += 1\n                    self.job = nil",
+   "replace": "self.progress.done += 1\n                    if case .refused = got.answer { self.queue = [] }\n                    self.job = nil",
+   "suite": "self-test"
+  },
+  {
+   "name": "a newer shape is not half read",
+   "file": "Sources/convert/Engine/Tools.swift",
+   "find": "if c.shape == knownShape",
+   "replace": "if c.shape >= knownShape",
+   "suite": "self-test"
+  }
+ ]
+}
