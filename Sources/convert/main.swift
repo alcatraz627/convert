@@ -40,6 +40,7 @@ case .app(let files):
         }
         exit(0)
     }
+    Dock.register()
     MainActor.assumeIsolated {
         let app = NSApplication.shared
         let delegate = AppDelegate(files: Headless.urls(files))

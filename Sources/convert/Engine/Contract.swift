@@ -54,6 +54,8 @@ struct Capabilities: Decodable, Equatable, Sendable {
 struct Fix: Decodable, Equatable, Sendable {
     var label: String
     var args: [String]
+    /// Set by the command on a button whose run would go out to the network.
+    var network: Bool?
 }
 
 struct Refusal: Decodable, Equatable, Sendable {

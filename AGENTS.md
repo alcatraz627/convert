@@ -49,4 +49,4 @@ A bare `swift build` fails on `@State` with the newest SDK; source `tools/sdk.sh
 - Closed, no process is left. No menu bar icon, widget, login item or scheduled job.
 - UI copy is a state in short words, never a sentence about what the app is doing.
 - Flair to keep: the press banner (sheets drifting through, faster while converting, stepping round the pointer), the drawn icon, the fanned sheets of the empty window that open under a held file, the tick that draws itself, the size bars, the choice mark that travels.
-- Dock and app switcher: off unless switched on in Settings.
+- Dock and app switcher: on unless switched off in Settings (no menu bar icon to find it by).

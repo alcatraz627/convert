@@ -82,6 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if Self.unseen != nil, let window {
             KitRehearsal.hide(window)
             print("window \(window.windowNumber)")
+            print("dock: \(DockPresence.showsInSwitcher)")
             return
         }
         DockPresence.windowOpened()

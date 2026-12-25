@@ -14,6 +14,7 @@ enum Rehearsal {
     static func run(into dir: String, steps: String) -> Int32 {
         setvbuf(stdout, nil, _IOLBF, 0)
         NSApplication.shared.setActivationPolicy(.prohibited)
+        Dock.register()
         // What this run changes on screen is put back afterwards.
         let kept = ["look", "textSize", "settings.last", "settings.search", DockPresence.switcherKey]
         let domain = Bundle.main.bundleIdentifier ?? ProcessInfo.processInfo.processName

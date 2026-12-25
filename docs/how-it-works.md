@@ -22,7 +22,7 @@ Convert        ──▶ CMD IN --to FMT [options] [--offline] --json
 - Working folder: the input's folder. PATH: Homebrew and `~/.local/bin` added.
 - The line at the foot of the window is the command's own `command` field.
 - `--offline` is passed to a command whose capabilities list it, so the pasted line fetches nothing either.
-- A fix button adds its `args` and asks again. A fix that needs the network (`--fetch`) is not a button: its command can be copied.
+- A fix button adds its `args` and asks again. A fix marked `"network": true` is not a button: its command can be copied.
 - Stop sends SIGTERM to the command's process group, then SIGKILL after 5 seconds.
 
 ## Entry points

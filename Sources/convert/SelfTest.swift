@@ -31,6 +31,7 @@ enum SelfTest {
         pasting(found.catalog, folder)
         remembered(found.catalog, folder)
         headless(folder)
+        network(folder)
         broken(folder)
 
         print(failed == 0 ? "ALL PASS (\(passed) checks passed)" : "\(failed) FAILED, \(passed) checks passed")
@@ -157,6 +158,10 @@ enum SelfTest {
         guard case .ready(let plan) = there.items[0].state else { return check("csv to xlsx is agreed", false, "\(there.items[0].state)") }
         check("asking first writes nothing", (try? FileManager.default.contentsOfDirectory(atPath: folder.path))?.count == 1)
         check("the command shown is the command's own line", plan.command.hasPrefix("zconvert ") && plan.command.hasSuffix(" --to xlsx"), plan.command)
+        if let ask = there.arguments(there.items[0].id) {
+            check("a line the app writes itself is quoted as the command quotes it", Shell.line([ask.tool] + ask.args) == plan.command,
+                  Shell.line([ask.tool] + ask.args) + " | " + plan.command)
+        }
         convert(there)
         guard let made = result(there.items[0])?.output else { return check("csv to xlsx is made", false, "\(there.items[0].state)") }
         check("beside the original, under its name", made == folder.appendingPathComponent("ids é.xlsx").path, made)
@@ -184,6 +189,7 @@ enum SelfTest {
         check("in the command's words", why.message == "Row 3 has 2 columns, the header has 3", why.message)
         check("with its button", why.fixes.map(\.args) == [["--ragged"]], "\(why.fixes)")
         check("and Convert has nothing to do", s.convertible.isEmpty)
+        check("while the line it would run is still shown", Keys.command(s)?.hasSuffix("rag.csv --to json") == true, Keys.command(s) ?? "none")
         if let fix = why.fixes.first { s.apply(fix, to: s.items[0].id) }
         wait { !s.checking }
         convert(s)
@@ -194,6 +200,7 @@ enum SelfTest {
         try? FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
         let none = store(catalog)
         none.add([unknown, sub])
+        check("with nothing picked there is no line", Keys.command(none) == nil)
         check("an unknown kind and a folder have nothing to pick", none.groups.map(\.offers.count) == [0, 0], "\(none.groups.map(\.id))")
     }
 
@@ -311,6 +318,24 @@ enum SelfTest {
         check("--to makes the file without a window", Headless.convert([a.path], to: "json") == 0
               && FileManager.default.fileExists(atPath: folder.appendingPathComponent("a.json").path))
         check("and a format it cannot make is a failure", Headless.convert([a.path], to: "mp3") == 1)
+    }
+
+    /// The installed command marks its download button. A stand-in `uv` that has
+    /// nothing makes it ask, and nothing is fetched.
+    private static func network(_ root: URL) {
+        let folder = root.appendingPathComponent("offline")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let uv = folder.appendingPathComponent("uv"), table = folder.appendingPathComponent("t.csv")
+        write(uv, "#!/bin/sh\nexit 1\n")
+        try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: uv.path)
+        write(table, "a\n1\n")
+        guard let exe = Tools.path("zconvert") else { return check("zconvert is there", false) }
+        var env = Tools.environment
+        env["PATH"] = folder.path + ":" + (env["PATH"] ?? "")
+        env["ZCONVERT_PY"] = nil
+        let got = KitCommand.run(exe, [table.path, "--to", "xlsx", "--dry-run", "--json"], limit: 60, environment: env)
+        guard case .refused(let why)? = Answer.read(got.out) else { return check("a missing download is refused", false, got.text + got.complaint) }
+        check("a fix that would use the network says so", why.code == "needs_download" && why.fixes.map(\.network) == [true], "\(why)")
     }
 
     /// A command that is missing, or answers in a shape this app does not know.

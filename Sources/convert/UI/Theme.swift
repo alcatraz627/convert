@@ -22,6 +22,14 @@ enum Theme {
     }
 }
 
+/// With no menu bar icon, a window behind others is found again only through
+/// the Dock, so here the switch starts on. Registered, not written: a stored
+/// choice still wins.
+enum Dock {
+    static let onByDefault = true
+    static func register() { UserDefaults.standard.register(defaults: [DockPresence.switcherKey: onByDefault]) }
+}
+
 /// The theme and the text size the owner chose.
 @MainActor
 final class LookStore: ObservableObject {

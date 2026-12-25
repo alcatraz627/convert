@@ -145,33 +145,27 @@ struct Problem: View {
     let why: Refusal
     let actions: Actions
 
-    /// A fix that would go out to the network is never a button here: nothing
-    /// in this app leaves the Mac. Its command can be copied and run by hand.
-    static let networkFlags: Set<String> = ["--fetch"]
-
     var body: some View {
         VStack(alignment: .leading, spacing: 5.pt) {
             Label(why.message, systemImage: "exclamationmark.circle.fill").font(.system(size: 11.5.pt, weight: .medium)).foregroundStyle(Theme.red)
                 .fixedSize(horizontal: false, vertical: true)
                 .help(why.detail ?? why.message)
             HStack(spacing: 6.pt) {
-                ForEach(why.fixes.filter { Self.networkFlags.isDisjoint(with: $0.args) }, id: \.label) { fix in
+                // A fix the command marks as using the network is never a button here:
+                // nothing in this app leaves the Mac. Its command can be copied.
+                ForEach(why.fixes.filter { $0.network != true }, id: \.label) { fix in
                     QuietButton(title: fix.label, symbol: "wand.and.stars", tint: Theme.teal, help: "Adds \(fix.args.joined(separator: " "))") {
                         store.apply(fix, to: id)
                     }
                     .disabled(store.running)
                 }
-                ForEach(why.fixes.filter { !Self.networkFlags.isDisjoint(with: $0.args) }, id: \.label) { fix in
+                ForEach(why.fixes.filter { $0.network == true }, id: \.label) { fix in
                     QuietButton(title: "Copy the download command", symbol: "doc.on.doc", help: "Needs the network, so run it in a terminal") {
-                        if let ask = store.arguments(id) { actions.copy(([ask.tool] + (ask.args + fix.args).map(Self.quoted)).joined(separator: " ")) }
+                        if let ask = store.arguments(id) { actions.copy(Shell.line([ask.tool] + ask.args + fix.args)) }
                     }
                 }
             }
         }
-    }
-
-    static func quoted(_ s: String) -> String {
-        s.range(of: "^[A-Za-z0-9_./=:-]+$", options: .regularExpression) != nil ? s : "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 }
 

@@ -36,6 +36,17 @@ struct Actions {
     }
 }
 
+/// A command as a person would paste it, quoted the way the commands quote
+/// their own `command` line (Python's shlex).
+enum Shell {
+    static func line(_ words: [String]) -> String {
+        words.map { w in
+            w.range(of: "^[A-Za-z0-9_@%+=:,./-]+$", options: .regularExpression) != nil ? w
+                : "'" + w.replacingOccurrences(of: "'", with: "'\"'\"'") + "'"
+        }.joined(separator: " ")
+    }
+}
+
 /// The keys of the Convert page. Settings lists them from the same table.
 @MainActor
 enum Keys {
@@ -56,13 +67,15 @@ enum Keys {
         return r.outputs.map { URL(fileURLWithPath: $0) }
     }
 
-    /// The selected file's line, or the first there is when that one has none.
+    /// The line for the selected file, or else for the first that has a pick:
+    /// what would run, whatever came of it. None only when nothing is picked.
     static func command(_ store: Store) -> String? {
         let selected = store.items.first { $0.id == store.selected }
         for item in (selected.map { [$0] } ?? []) + store.items {
+            guard let ask = store.arguments(item.id) else { continue }
             switch item.state {
             case .ready(let r), .done(let r, _): return r.command
-            default: continue
+            default: return Shell.line([ask.tool] + ask.args)
             }
         }
         return nil

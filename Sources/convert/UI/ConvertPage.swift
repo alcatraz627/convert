@@ -197,7 +197,7 @@ struct Footer: View {
                     Spacer(minLength: 4.pt)
                     IconButton(symbol: "doc.on.doc", label: "Copy the command") { actions.copy(command) }
                 } else {
-                    Text(store.convertible.isEmpty && !store.running ? "Pick a format" : store.running ? "Converting" : "Select a file").font(.system(size: 11.pt)).foregroundStyle(.tertiary)
+                    Text(nothingPicked).font(.system(size: 11.pt)).foregroundStyle(.tertiary)
                     Spacer(minLength: 0)
                 }
             }
@@ -216,13 +216,25 @@ struct Footer: View {
                     Main(title: n > 1 ? "Convert \(n)" : "Convert", symbol: "arrow.right", tint: Theme.teal, on: n > 0 && !store.checking) {
                         store.convert()
                     }
-                    .help(n > 0 ? "Convert (Return)" : "Pick what a file becomes")
+                    .help(n > 0 ? "Convert (Return)" : whyNot)
                 }
             }
         }
         .padding(.horizontal, 20.pt).padding(.vertical, 10.pt)
         .background(Color.primary.opacity(0.03))
         .overlay(alignment: .top) { Divider() }
+    }
+
+    private var nothingPicked: String {
+        if !store.loaded { return "Reading" }
+        return store.groups.allSatisfy(\.offers.isEmpty) ? "No conversion" : "Pick a format"
+    }
+
+    /// Why the button is grey.
+    private var whyNot: String {
+        if store.checking { return "Checking" }
+        if Keys.command(store) == nil { return nothingPicked }
+        return store.tally.failed > 0 ? "Refused, see the file" : "Already made"
     }
 
     /// The one solid button of the window.

@@ -21,6 +21,9 @@ CONVERT_UNSEEN=12 "$BIN" "$work/first.csv" > "$work/log" 2>&1 &
 pid=$!
 for _ in $(seq 100); do grep -q '^window ' "$work/log" && break; sleep 0.1; done
 if grep -q '^window ' "$work/log"; then say PASS "opens its window"; else say FAIL "no window"; fi
+if [ -z "$(defaults read dev.convert.mac appSwitcher 2>/dev/null)" ]; then
+    if grep -q '^dock: true$' "$work/log"; then say PASS "in the Dock unless switched off"; else say FAIL "$(grep '^dock' "$work/log")"; fi
+fi
 sleep 3
 # -g keeps it in the background; the running copy is the one that is asked.
 open -g -a "$APP" "$work/second.csv"

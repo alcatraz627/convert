@@ -88,7 +88,7 @@ struct RootView: View {
 
 struct GeneralPage: View {
     @ObservedObject var looks: LookStore
-    @AppStorage(DockPresence.switcherKey) private var inSwitcher = DockPresence.switcherDefault
+    @AppStorage(DockPresence.switcherKey) private var inSwitcher = Dock.onByDefault
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12.pt) {
