@@ -7,6 +7,18 @@ struct Made: Equatable {
     var report: Report
     var files: [URL]
     var bytes: Int64
+    /// What the original was when this was made from it.
+    var from: Mark?
+}
+
+/// Enough about a file to tell it from another one at the same place, or from itself once changed.
+struct Mark: Equatable, Sendable {
+    let number: UInt64, bytes: Int64, at: Date
+    init?(_ url: URL) {
+        guard let all = try? FileManager.default.attributesOfItem(atPath: url.path), let number = all[.systemFileNumber] as? UInt64,
+              let bytes = all[.size] as? Int64, let at = all[.modificationDate] as? Date else { return nil }
+        (self.number, self.bytes, self.at) = (number, bytes, at)
+    }
 }
 
 /// Where one file is on its way.
@@ -17,7 +29,9 @@ enum Making: Equatable {
     case running(since: Date)
     case made(Made)
     case refused(Refusal)
-    /// It takes no part in what was picked, and why.
+    /// It is what was picked, with nothing to make.
+    case already(String)
+    /// It cannot become what was picked for its kind.
     case left(String)
     case stopped
 }
@@ -79,6 +93,9 @@ struct Past: Codable, Equatable, Identifiable {
     var place: Place
     var choices: [Family: Choice]
     var at: Date
+    /// What was chosen for one file alone, by its path: sheets not wanted, buttons pressed.
+    struct Own: Codable, Equatable { var extra: [String], without: Set<String> }
+    var own: [String: Own]?
 }
 
 /// The files, what they become, and where the results go. A result is made as soon as it is
@@ -121,6 +138,16 @@ final class Store: ObservableObject {
     private var looks: [UUID: (key: [String], job: Job)] = [:]
     private var freshFolder: URL?
     private var placing: Set<UUID> = []
+    /// The save under way. Stop ends it between files and inside a slow copy.
+    private var placer = Job()
+    /// Commands still running, wanted or not. The app waits for them before it quits.
+    private var alive = 0
+    /// Files put out by a save, as they were then.
+    private var marks: [URL: Mark] = [:]
+    /// Something typed and not yet passed on. Save passes it on first.
+    var typed: (() -> Void)?
+    /// Tables whose rows are being read again for a new choice.
+    @Published private(set) var looking: Set<UUID> = []
     private let disk = DispatchQueue(label: "convert.place", qos: .userInitiated)
 
     init(defaults: UserDefaults = .standard) {
@@ -162,6 +189,7 @@ final class Store: ObservableObject {
 
     /// Files as they are, a folder as the files in it.
     func add(_ urls: [URL]) {
+        if saving { note = "Not added while saving"; return }
         note = nil
         if finished { close() }
         var found: [URL] = []
@@ -206,7 +234,8 @@ final class Store: ObservableObject {
     func close() {
         items.forEach { drop($0.id) }
         (items, choices, tables, selected, sheet, unwanted, note) = ([], [:], [:], nil, nil, [], nil)
-        (finished, saving, side, name, freshFolder) = (false, false, .before, "", nil)
+        placer.stop()
+        (finished, saving, side, name, freshFolder, typed, looking) = (false, false, .before, "", nil, nil, [])
     }
 
     private func drop(_ id: UUID) {
@@ -220,7 +249,10 @@ final class Store: ObservableObject {
     func select(_ id: UUID?) {
         selected = id
         sheet = nil
-        side = item.map { if case .left = $0.making { return true }; return $0.making == .idle } == false ? .after : .before
+        switch item?.making {
+        case nil, .idle, .already, .left: side = .before
+        default: side = .after
+        }
         lookAtTable()
     }
     func select(by step: Int) {
@@ -247,6 +279,7 @@ final class Store: ObservableObject {
     /// Picked again, a kind is left out.
     func pick(_ family: Family, _ to: String?) {
         guard !saving, choices[family]?.to != to else { return }
+        typed = nil
         change()
         if let to {
             var choice = Choice(to: to, values: choices[family]?.values ?? [:])
@@ -274,14 +307,15 @@ final class Store: ObservableObject {
         guard !saving, choices[family] != nil, choices[family]?.values[flag] != value else { return }
         change()
         choices[family]?.values[flag] = value
-        items(family).forEach { make($0.id) }
+        // What a refusal's button set before gives way to what is set now.
+        for item in items(family) { update(item.id) { $0.extra = Self.without(flag, $0.extra) }; make(item.id) }
         side = .after
         lookAtTable()
     }
 
     /// Wants or does not want one sheet. The last one stays.
     func toggle(sheet name: String) {
-        guard !saving, let item, let all = sheets(item)?.filter({ $0.rows > 0 }).map(\.name) else { return }
+        guard !saving, let item, let all = sheets(item)?.filter({ $0.cols > 0 }).map(\.name) else { return }
         var without = item.without
         if without.contains(name) { without.remove(name) } else { without.insert(name) }
         guard all.contains(where: { !without.contains($0) }) else { return }
@@ -318,10 +352,26 @@ final class Store: ObservableObject {
     private func arguments(_ item: Item, folder: String?, name: String? = nil) -> (tool: String, args: [String])? {
         guard let offer = offer(item), let choice = choices[item.family] else { return nil }
         var extra = item.extra
-        if !item.without.isEmpty, offer.pair.options.contains("--sheet") {
-            for s in sheets(item) ?? [] where s.rows > 0 && !item.without.contains(s.name) { extra += ["--sheet", s.name] }
+        // A sheet with a heading and no rows is still a sheet; only an empty one is not.
+        let all = (sheets(item) ?? []).filter { $0.cols > 0 }
+        if offer.pair.options.contains("--sheet"), !item.without.isEmpty {
+            for s in all where !item.without.contains(s.name) { extra += ["--sheet", s.name] }
+        } else if offer.pair.options.contains("--all-sheets"), all.count > 1 {
+            // Said aloud, because a line pasted in a terminal reads only the first one.
+            extra.append("--all-sheets")
         }
-        return (offer.tool, Arguments.make(input: item.url.path, name: name, folder: folder, offer: offer, catalog: catalog, values: choice.values, extra: extra))
+        // Where pictures go is Save's to say. Set here, they would be written before it.
+        let values = choice.values.filter { $0.key != "--media" }
+        return (offer.tool, Arguments.make(input: item.url.path, name: name, folder: folder, offer: offer, catalog: catalog, values: values, extra: extra))
+    }
+    /// Arguments with one flag and what followed it taken out.
+    nonisolated static func without(_ flag: String, _ args: [String]) -> [String] {
+        var out: [String] = [], skipping = false
+        for a in args {
+            if a.hasPrefix("--") { skipping = a == flag }
+            if !skipping { out.append(a) }
+        }
+        return out
     }
 
     /// The line that would do the same from a terminal.
@@ -341,16 +391,26 @@ final class Store: ObservableObject {
             item.trouble = nil
             guard let choice = choices[item.family] else { item.making = .idle; return }
             guard let offer = offer(item) else {
-                item.making = .left(catalog.format(item.url) == choice.to ? "Already \(Names.format(choice.to))" : "Cannot become \(Names.format(choice.to))")
+                item.making = catalog.format(item.url) == choice.to ? .already("Already \(Names.format(choice.to))") : .left("Cannot become \(Names.format(choice.to))")
                 return
             }
             if offer.sameKind, many, !offer.pair.requires.isEmpty, !offer.pair.requires.contains(where: { choice.values[$0] != nil }), item.extra.isEmpty {
-                item.making = .left("Already \(Names.format(choice.to))")
+                item.making = .already("Already \(Names.format(choice.to))")
                 return
             }
             item.making = .waiting
         }
+        if let turn = items.first(where: { $0.id == id })?.turn { sweep(id, before: turn) }
         pump()
+    }
+    /// Results of an earlier choice are no use to anyone.
+    private func sweep(_ id: UUID, before turn: Int) {
+        let folder = scratch.appendingPathComponent(id.uuidString)
+        disk.async {
+            for old in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] where Int(old.lastPathComponent).map({ $0 < turn }) == true {
+                try? FileManager.default.removeItem(at: old)
+            }
+        }
     }
 
     /// Three at a time, the one on screen first; films one by one, since each takes the whole Mac.
@@ -369,27 +429,26 @@ final class Store: ObservableObject {
         let job = Job()
         jobs[id] = job
         update(id) { $0.making = .running(since: Date()) }
+        alive += 1
         DispatchQueue.global(qos: .userInitiated).async {
+            let from = Mark(item.url)
             try? FileManager.default.createDirectory(at: mine, withIntermediateDirectories: true)
             let got = Run.once(tool: ask.tool, args: ask.args, input: item.url, job: job)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     if self.jobs[id] === job { self.jobs[id] = nil }
-                    let wanted = self.items.first { $0.id == id }?.turn == turn
+                    self.alive -= 1
+                    let now = self.items.first { $0.id == id }?.turn, wanted = now == turn
                     self.update(id) { now in
                         guard wanted else { return }
                         switch got.answer {
                         case .done(let r):
                             let files = r.outputs.map { URL(fileURLWithPath: $0) }
-                            now.making = .made(Made(report: r, files: files, bytes: r.written?.bytes ?? files.reduce(0) { $0 + Self.size($1) }))
+                            now.making = .made(Made(report: r, files: files, bytes: r.written?.bytes ?? files.reduce(0) { $0 + Self.size($1) }, from: from))
                         case .refused(let why): now.making = got.stopped ? .stopped : .refused(why)
                         }
                     }
-                    // Results of an earlier choice are no use to anyone.
-                    self.disk.async {
-                        let all = (try? FileManager.default.contentsOfDirectory(at: mine.deletingLastPathComponent(), includingPropertiesForKeys: nil)) ?? []
-                        for old in all where Int(old.lastPathComponent).map({ $0 < turn || !wanted && $0 == turn }) == true { try? FileManager.default.removeItem(at: old) }
-                    }
+                    if !wanted { self.sweep(id, before: now ?? .max) }
                     self.pump()
                     self.settle()
                 }
@@ -398,6 +457,8 @@ final class Store: ObservableObject {
     }
 
     var working: Bool { items.contains(where: \.busy) }
+    /// Nothing is running or being copied, wanted or not.
+    var still: Bool { alive == 0 && placing.isEmpty }
     /// Files that will have a result, made or on the way.
     var ready: [Item] { items.filter { $0.busy || $0.made != nil } }
     /// Files looked at and not made, for the count above the list.
@@ -405,9 +466,11 @@ final class Store: ObservableObject {
 
     /// Stops what is being made. While saving, what is already in its place stays there.
     func stop() {
+        if saving { placer.stop() }
         for item in items where item.busy {
-            jobs[item.id]?.stop()
-            if item.making == .waiting { update(item.id) { $0.making = .stopped } }
+            jobs.removeValue(forKey: item.id)?.stop()
+            // An answer on its way now is for a turn that is over.
+            update(item.id) { $0.turn += 1; $0.making = .stopped }
         }
         settle()
     }
@@ -421,11 +484,15 @@ final class Store: ObservableObject {
         looks[item.id]?.job.stop()
         let job = Job(), id = item.id, url = item.url
         looks[id] = (args, job)
+        looking.insert(id)
+        alive += 1
         DispatchQueue.global(qos: .userInitiated).async {
             let got = Run.once(tool: offer.tool, args: args, input: url, job: job).answer
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
+                    self.alive -= 1
                     guard self.looks[id]?.job === job else { return }
+                    self.looking.remove(id)
                     if case .done(let report) = got { self.tables[id] = report } else { self.tables[id] = nil }
                 }
             }
@@ -454,8 +521,19 @@ final class Store: ObservableObject {
 
     /// Puts every result in its place, as each one is ready.
     func save() {
+        typed?()
+        typed = nil
         guard !saving, !finished, !ready.isEmpty, many || !cleanName.isEmpty else { return }
         note = nil
+        // What is saved is what was seen. A file changed since is made and shown again first.
+        let changed = items.filter { item in item.made.map { $0.from != Mark(item.url) } ?? false }
+        if !changed.isEmpty {
+            changed.forEach { looks[$0.id] = nil; make($0.id) }
+            lookAtTable()
+            note = changed.count == 1 ? "\(changed[0].name) changed since it was read" : "\(changed.count) files changed since they were read"
+            return
+        }
+        placer = Job()
         for i in items.indices { items[i].trouble = nil }
         saving = true
         settle()
@@ -469,7 +547,7 @@ final class Store: ObservableObject {
 
     private func settle() {
         guard saving else { return }
-        for item in items where item.saved.isEmpty && item.trouble == nil && !placing.contains(item.id) {
+        for item in items where item.saved.isEmpty && item.trouble == nil && !placing.contains(item.id) && !placer.wasStopped {
             guard let made = item.made else { continue }
             guard let folder = folder(for: item, make: true) else { saving = false; return }
             put(item, made, in: folder)
@@ -478,28 +556,32 @@ final class Store: ObservableObject {
     }
 
     private func put(_ item: Item, _ made: Made, in folder: URL) {
-        let id = item.id, name = many ? item.stem : cleanName
+        let id = item.id, name = many ? item.stem : cleanName, placer = placer
         placing.insert(id)
         // A document's pictures sit in a folder it links to by name, so it is made where it will stay.
         let again = made.files.contains { var d: ObjCBool = false; return FileManager.default.fileExists(atPath: $0.path, isDirectory: &d) && d.boolValue }
             ? arguments(item, folder: folder.path, name: name + "." + (made.files.first?.pathExtension ?? "")) : nil
         disk.async {
             let result: Result<[URL], Error>
-            if let again {
-                switch Run.once(tool: again.tool, args: again.args, input: item.url).answer {
+            if placer.wasStopped { result = .failure(CancellationError()) }
+            else if let again {
+                switch Run.once(tool: again.tool, args: again.args, input: item.url, job: placer).answer {
                 case .done(let r): result = .success(r.outputs.map { URL(fileURLWithPath: $0) })
                 case .refused(let why): result = .failure(NSError(domain: "convert", code: 1, userInfo: [NSLocalizedDescriptionKey: why.message]))
                 }
             } else {
-                result = Result { try Self.put(made.files, stem: item.stem, as: name, in: folder) }
+                result = Result { try Self.put(made.files, stem: item.stem, as: name, in: folder) { placer.wasStopped } }
             }
+            let marks = ((try? result.get()) ?? []).map { ($0, Mark($0)) }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     self.placing.remove(id)
                     self.update(id) { now in
                         switch result {
-                        case .success(let urls): now.saved = urls
-                        case .failure(let error): now.trouble = error.localizedDescription
+                        case .success(let urls):
+                            now.saved = urls
+                            marks.forEach { self.marks[$0] = $1 }
+                        case .failure(let error): now.trouble = placer.wasStopped ? "Stopped" : error.localizedDescription
                         }
                     }
                     self.settle()
@@ -508,23 +590,53 @@ final class Store: ObservableObject {
         }
     }
 
-    /// Copies files into a folder under free names. Nothing there is ever replaced, and a copy
-    /// that breaks half way leaves nothing behind.
-    nonisolated static func put(_ files: [URL], stem: String, as name: String, in folder: URL) throws -> [URL] {
+    /// Copies files into a folder under free names: all of them or none. Nothing there is ever
+    /// replaced, and a copy that breaks or is stopped half way leaves nothing behind.
+    nonisolated static func put(_ files: [URL], stem: String, as name: String, in folder: URL, stopped: () -> Bool = { false }) throws -> [URL] {
         let fm = FileManager.default
-        return try files.map { file in
+        // Every file is whole in the folder, out of sight, before the first one takes its name.
+        var halves: [URL] = [], out: [URL] = []
+        defer { halves.forEach { try? fm.removeItem(at: $0) } }
+        for file in files {
             let half = folder.appendingPathComponent(".convert-\(UUID().uuidString)")
-            defer { try? fm.removeItem(at: half) }
-            try fm.copyItem(at: file, to: half)
-            var base = file.deletingPathExtension().lastPathComponent
-            if base.hasPrefix(stem) { base = name + base.dropFirst(stem.count) }
-            for n in 1...9999 {
-                let to = folder.appendingPathComponent(base + (n == 1 ? "" : " \(n)")).appendingPathExtension(file.pathExtension)
-                if fm.fileExists(atPath: to.path) { continue }
-                do { try fm.moveItem(at: half, to: to); return to } catch CocoaError.fileWriteFileExists { continue }
-            }
-            throw CocoaError(.fileWriteFileExists)
+            halves.append(half)
+            try copy(file, to: half, stopped: stopped)
         }
+        do {
+            for (file, half) in zip(files, halves) {
+                var base = file.deletingPathExtension().lastPathComponent
+                if base.hasPrefix(stem) { base = name + base.dropFirst(stem.count) }
+                out.append(try take(half, base, file.pathExtension, in: folder))
+            }
+        } catch {
+            // Made a moment ago by this very save.
+            out.forEach { try? fm.removeItem(at: $0) }
+            throw error
+        }
+        return out
+    }
+    /// Gives a finished copy the first free name.
+    nonisolated private static func take(_ half: URL, _ base: String, _ ending: String, in folder: URL) throws -> URL {
+        let fm = FileManager.default
+        for n in 1...9999 {
+            let to = folder.appendingPathComponent(base + (n == 1 ? "" : " \(n)")).appendingPathExtension(ending)
+            if fm.fileExists(atPath: to.path) { continue }
+            do { try fm.moveItem(at: half, to: to); return to } catch CocoaError.fileWriteFileExists { continue }
+        }
+        throw CocoaError(.fileWriteFileExists)
+    }
+    /// At once on the same disk; elsewhere piece by piece, which lets Stop be heard.
+    nonisolated private static func copy(_ from: URL, to: URL, stopped: () -> Bool) throws {
+        if stopped() { throw CancellationError() }
+        if clonefile(from.path, to.path, 0) == 0 { return }
+        guard FileManager.default.createFile(atPath: to.path, contents: nil) else { throw CocoaError(.fileWriteNoPermission) }
+        let source = try FileHandle(forReadingFrom: from), target = try FileHandle(forWritingTo: to)
+        defer { try? source.close(); try? target.close() }
+        while let piece = try source.read(upToCount: 4 << 20), !piece.isEmpty {
+            if stopped() { throw CancellationError() }
+            try target.write(contentsOf: piece)
+        }
+        try target.synchronize()
     }
 
     private func end() {
@@ -537,8 +649,9 @@ final class Store: ObservableObject {
         let kinds = done.compactMap { choices[$0.family]?.to }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.map(Names.format)
         let limit = done.count == 1 || kinds.count == 1 ? choices[done[0].family]?.values["--max-bytes"].flatMap(Int64.init) : nil
         let title = (done.count == 1 ? done[0].name : "\(done.count) files") + " to " + kinds.joined(separator: " and ") + (limit.map { ", under " + Sizes.words($0) } ?? "")
-        let job = Past(files: items.map(\.url.path), title: title, place: place, choices: choices, at: Date())
-        recent = Array(([job] + recent.filter { $0.files != job.files || $0.choices != job.choices }).prefix(8))
+        let own = items.filter { !$0.extra.isEmpty || !$0.without.isEmpty }.map { ($0.url.path, Past.Own(extra: $0.extra, without: $0.without)) }
+        let job = Past(files: items.map(\.url.path), title: title, place: place, choices: choices, at: Date(), own: Dictionary(own, uniquingKeysWith: { a, _ in a }))
+        recent = Array(([job] + recent.filter { $0.files != job.files || $0.choices != job.choices || ($0.own ?? [:]) != job.own }).prefix(8))
         keepRecent()
     }
 
@@ -550,7 +663,12 @@ final class Store: ObservableObject {
 
     func putInTrash() {
         var left: [URL] = []
-        for url in unwanted { do { try toTrash(url) } catch { left.append(url); note = error.localizedDescription } }
+        for url in unwanted {
+            // Another file has its name now, or it was worked on since. Neither is this app's to remove.
+            guard let mark = Mark(url) else { continue }
+            guard mark == marks[url] else { note = "Not moved, changed since it was saved: \(url.lastPathComponent)"; continue }
+            do { try toTrash(url) } catch { left.append(url); note = error.localizedDescription }
+        }
         unwanted = left
     }
     func keepBoth() { unwanted = [] }
@@ -575,8 +693,33 @@ final class Store: ObservableObject {
         guard !items.isEmpty else { forget(past); return }
         choices = past.choices
         place = past.place
-        items.forEach { make($0.id) }
+        for item in items {
+            guard let own = past.own?[item.url.path] else { make(item.id); continue }
+            update(item.id) { $0.extra = own.extra; $0.without = own.without }
+            if own.without.isEmpty { make(item.id) } else { readSheets(item.id) }
+        }
         select(selected)
+    }
+    /// Reads which sheets a workbook has, then makes it without the ones not wanted.
+    private func readSheets(_ id: UUID) {
+        guard let item = items.first(where: { $0.id == id }), let offer = offer(item) else { make(id); return }
+        let args = Arguments.make(input: item.url.path, offer: offer, catalog: catalog, values: [:], extra: ["--preview", "1"]), job = Job(), turn = item.turn
+        update(id) { $0.making = .running(since: Date()) }
+        jobs[id] = job
+        alive += 1
+        DispatchQueue.global(qos: .userInitiated).async {
+            let got = Run.once(tool: offer.tool, args: args, input: item.url, job: job).answer
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self.alive -= 1
+                    if self.jobs[id] === job { self.jobs[id] = nil }
+                    guard self.items.first(where: { $0.id == id })?.turn == turn else { return }
+                    if case .done(let report) = got, self.tables[id] == nil { self.tables[id] = report }
+                    self.make(id)
+                    if self.selected == id { self.lookAtTable() }
+                }
+            }
+        }
     }
     func forget(_ past: Past) { recent.removeAll { $0.id == past.id }; keepRecent() }
     func forgetAll() { recent = []; keepRecent() }

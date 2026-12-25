@@ -48,8 +48,8 @@
   {
    "name": "a sheet left out is not in the file",
    "file": "Sources/convert/Store.swift",
-   "find": "where s.rows > 0 && !item.without.contains(s.name) { extra +=",
-   "replace": "where s.rows > 0 { extra +=",
+   "find": "in all where !item.without.contains(s.name) { extra +=",
+   "replace": "in all { extra +=",
    "suite": "self-test"
   },
   {

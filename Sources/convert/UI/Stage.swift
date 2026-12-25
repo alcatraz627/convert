@@ -78,14 +78,15 @@ struct Stage: View {
     @ViewBuilder private func view(_ item: Item) -> some View {
         if case .refused(let why) = item.making { Refused(store: store, item: item, why: why, actions: actions) }
         else if item.family == .other { Plain(symbol: "nosign", words: !store.loaded ? "Reading" : item.url.pathExtension.isEmpty ? "No conversion for a file with no ending" : "No conversion for .\(Catalog.ending(item.url))", url: item.url, actions: actions) }
+        else if after(item), item.making == .stopped { Again(words: "Stopped") { store.make(item.id) } }
         else if item.family == .table { TableStage(store: store, item: item, after: after(item), open: open(item)) }
         else if after(item) {
             switch item.making {
             case .made(let made): if let file = made.files.first { Look(url: file, actions: actions).id(file) }
             case .running(let since): Working(since: since) { store.stop() }
             case .waiting: ProgressView().controlSize(.small)
-            case .stopped: Again(words: "Stopped") { store.make(item.id) }
-            case .left(let words): Plain(symbol: "checkmark", words: words, url: item.url, actions: actions)
+            case .already(let words): Plain(symbol: "checkmark", words: words, url: item.url, actions: actions)
+            case .left(let words): Plain(symbol: "nosign", words: words, url: item.url, actions: actions)
             default: EmptyView()
             }
         }
@@ -173,6 +174,8 @@ private struct TableStage: View {
             let table = all.first { $0.name == open } ?? all[0]
             VStack(spacing: 0) {
                 TableView(table: table, after: after && !left(table))
+                    // The rows of the choice before, until the new ones are read.
+                    .opacity(after && store.looking.contains(item.id) ? 0.35 : 1)
                 if table.total > table.before.count || left(table) && after {
                     HStack {
                         if left(table), after { Label("Not in the result", systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.red) }

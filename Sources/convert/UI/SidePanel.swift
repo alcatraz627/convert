@@ -76,7 +76,7 @@ struct SidePanel: View {
 
     @ViewBuilder private func settings(_ item: Item) -> some View {
         let all = store.catalog.settings(store.offer(item)!), flags = Set(all.map(\.flag)), family = item.family
-        let sheets = store.sheets(item)?.filter { $0.rows > 0 } ?? []
+        let sheets = store.sheets(item)?.filter { $0.cols > 0 } ?? []
         if flags.contains("--max-bytes") { SizeLimit(store: store, family: family, same: store.offer(item)!.sameKind) }
         if flags.contains("--sheet"), sheets.count > 1 {
             section("Sheets") {
@@ -112,7 +112,8 @@ struct SidePanel: View {
                 Stepper(value: Binding(get: { page }, set: { store.set(family, "--page", $0 == 1 ? nil : String($0)) }), in: 1...pages) { Text("\(page) of \(pages)").font(.system(size: 13.pt)).monospacedDigit() }
             }
         }
-        let shown: Set<String> = ["--max-bytes", "--sheet", "--all-sheets", "--text", "--max-side", "--page"]
+        // Where pictures go follows from where the file is saved.
+        let shown: Set<String> = ["--media", "--max-bytes", "--sheet", "--all-sheets", "--text", "--max-side", "--page"]
         let more = all.filter { !shown.contains($0.flag) || $0.flag == "--max-side" && flags.contains("--max-bytes") }
         if !more.isEmpty { MoreSettings(store: store, family: family, settings: more).id("\(family)\(store.choices[family]?.to ?? "")") }
     }
@@ -123,7 +124,8 @@ struct SidePanel: View {
     // MARK: What changes
 
     @ViewBuilder private func changes(_ item: Item) -> some View {
-        let report = item.made?.report ?? (item.family == .table ? store.tables[item.id] : nil)
+        let report = item.made?.report ?? (item.family == .table && !store.looking.contains(item.id) ? store.tables[item.id] : nil)
+        if report == nil, item.busy { section("What changes") { ProgressView().controlSize(.small) } }
         if let report {
             section("What changes") {
                 let list = (report.changes ?? []).sorted { Changed.loud($0) && !Changed.loud($1) }
@@ -201,7 +203,7 @@ private struct SizeLimit: View {
                 Radio(title: "Under", on: now.map { !usual.contains($0) } ?? false) { typing = true; pass() }.fixedSize()
                 TextField("200", text: $own).textFieldStyle(.roundedBorder).font(.system(size: 13.pt)).multilineTextAlignment(.trailing).frame(width: 66.pt).focused($typing)
                     .onSubmit { pass() }
-                    .onChange(of: own) { _, text in let digits = text.filter(\.isNumber); if digits != text { own = digits } }
+                    .onChange(of: own) { _, text in let digits = text.filter(\.isNumber); if digits != text || digits.count > 7 { own = String(digits.prefix(7)) }; if typing { store.typed = pass } }
                     .accessibilityLabel("Under, in KB")
                 Text("KB").font(.system(size: 13.pt)).foregroundStyle(.secondary)
             }
@@ -212,7 +214,10 @@ private struct SizeLimit: View {
         .onAppear { if let now, !usual.contains(now) { own = String(now / 1000) } }
         .onChange(of: now) { _, n in if let n, !usual.contains(n), !typing { own = String(n / 1000) } }
     }
-    private func pass() { if let n = Int(own.isEmpty ? "200" : own), n > 0 { store.set(family, "--max-bytes", String(n * 1000)) } }
+    private func pass() {
+        store.typed = nil
+        if let n = Int(own.isEmpty ? "200" : own), n > 0, n < 10_000_000 { store.set(family, "--max-bytes", String(n * 1000)) }
+    }
 }
 
 /// The rest of what the command takes, drawn from its own description.
@@ -247,7 +252,7 @@ private struct MoreSettings: View {
                         HStack(spacing: 6.pt) {
                             Text(s.label).font(.system(size: 13.pt)).help(s.flag)
                             Spacer(minLength: 4.pt)
-                            TypedField(setting: s, start: value(s) ?? "") { store.set(family, s.flag, $0.isEmpty ? nil : $0) }
+                            TypedField(store: store, setting: s, start: value(s) ?? "") { store.set(family, s.flag, $0.isEmpty ? nil : $0) }
                         }
                     }
                 }
@@ -261,6 +266,7 @@ private struct MoreSettings: View {
 
 /// A number or a word. It is passed on once the typing stops and a number is in its range.
 private struct TypedField: View {
+    let store: Store
     let setting: Setting
     let start: String
     let commit: (String) -> Void
@@ -272,11 +278,13 @@ private struct TypedField: View {
             .onAppear { text = start }
             .onChange(of: start) { _, s in text = s }
             .onSubmit { pass() }
+            .onChange(of: text) { _, now in if now != start { store.typed = pass } }
             .task(id: text) { try? await Task.sleep(for: .seconds(0.7)); if !Task.isCancelled { pass() } }
             .accessibilityLabel(setting.label)
     }
 
     private func pass() {
+        store.typed = nil
         if setting.type == "int" {
             let digits = text.filter(\.isNumber)
             if digits != text { text = digits; return }

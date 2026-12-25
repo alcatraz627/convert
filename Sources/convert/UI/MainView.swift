@@ -283,7 +283,8 @@ private struct FileLine: View {
         if let trouble = item.trouble { return (trouble, true) }
         switch item.making {
         case .refused(let r): return (r.message, true)
-        case .left(let words): return (words, false)
+        case .already(let words): return (words, false)
+        case .left(let words): return (words, true)
         case .stopped: return ("Stopped", false)
         default: return item.family == .other && store.loaded ? ("No conversion for \(item.url.pathExtension.isEmpty ? "a file with no ending" : "." + Catalog.ending(item.url))", true) : nil
         }
@@ -329,7 +330,7 @@ private struct Outcome: View {
     /// Files of a kind left out on purpose are no failure.
     private func passed(_ item: Item) -> Bool {
         guard item.saved.isEmpty, item.trouble == nil, item.family != .other else { return false }
-        if case .left = item.making { return true }
+        if case .already = item.making { return true }
         return item.making == .idle
     }
     private func line<M: View, C: View>(@ViewBuilder _ mark: () -> M, @ViewBuilder _ rest: () -> C) -> some View {
@@ -339,7 +340,9 @@ private struct Outcome: View {
         if let trouble = item.trouble { return trouble }
         switch item.making {
         case .refused(let r): return r.message
+        case .left(let words): return words
         case .stopped: return "Stopped"
+        case .made: return "Not saved"
         default: return "No conversion"
         }
     }
@@ -419,15 +422,16 @@ private struct Foot: View {
     @ViewBuilder private var saved: some View {
         let files = store.items.flatMap(\.saved), folder = files.first?.deletingLastPathComponent()
         Tick()
-        Group {
+        // Several files can be dragged only as a folder that holds them and nothing else.
+        let dragged = files.count == 1 ? files[0] : store.place == .fresh && store.many ? folder : nil
+        let named = Group {
             if store.many { Text(store.place == .beside ? "\(files.count) files" : "\(folder?.lastPathComponent ?? ""), \(files.count) files") }
             else { Text(files.count == 1 ? files[0].lastPathComponent : "\(store.name), \(files.count) files") }
         }
         .font(.system(size: 13.pt, weight: .semibold)).lineLimit(1).truncationMode(.middle)
         .padding(.horizontal, 8.pt).frame(height: 28.pt)
         .background(RoundedRectangle(cornerRadius: 7.pt).fill(Color.primary.opacity(0.07)))
-        .draggable(files.count == 1 ? files[0] : folder ?? URL(fileURLWithPath: "/")) { Label(files.first?.lastPathComponent ?? "", systemImage: "doc") }
-        .help("Drag it anywhere")
+        if let dragged { named.draggable(dragged) { Label(dragged.lastPathComponent, systemImage: "doc") }.help("Drag it anywhere") } else { named }
         Text(store.many ? "" : store.place.said).font(.system(size: 12.5.pt)).foregroundStyle(.secondary).lineLimit(1)
         Spacer()
         Button { actions.reveal(files) } label: { Label("Show in Finder", systemImage: "folder") }.buttonStyle(FlatButton()).help("\u{2318}R")

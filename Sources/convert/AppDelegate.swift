@@ -124,10 +124,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if store.saving, window?.isVisible == true, !confirmStop() { return .terminateCancel }
         // Wait for the commands to take their half-made files away.
         store.stop()
-        guard store.working || store.saving else { store.tidy(); return .terminateNow }
-        let until = Date().addingTimeInterval(8)
+        guard !store.still || store.saving else { store.tidy(); return .terminateNow }
+        let until = Date().addingTimeInterval(12)
         func wait() {
-            if store.working || store.saving, Date() < until { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { wait() } }
+            if !store.still || store.saving, Date() < until { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { wait() } }
             else { store.tidy(); NSApp.reply(toApplicationShouldTerminate: true) }
         }
         DispatchQueue.main.async { wait() }

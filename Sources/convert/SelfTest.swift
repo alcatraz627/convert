@@ -15,7 +15,10 @@ enum SelfTest {
     static func run() -> Bool {
         let folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("convert-selftest-\(getpid())")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
+        defer {
+            try? FileManager.default.removeItem(at: folder)
+            try? FileManager.default.removeItem(at: Store.workshop.appendingPathComponent("\(getpid())"))
+        }
 
         madeUp()
         arguments()
@@ -31,6 +34,7 @@ enum SelfTest {
         refusals(found.catalog, folder)
         manyFiles(found.catalog, folder)
         changedMind(found.catalog, folder)
+        whole(found.catalog, folder)
         stopping(found.catalog, folder)
         pasting(found.catalog, folder)
         remembered(found.catalog, folder)
@@ -212,6 +216,12 @@ enum SelfTest {
         check("the last one stays ticked", s.items[0].without == ["Places"])
         save(s)
         check("the saved file holds that sheet", s.items[0].saved.first.map(read) == "id,n\n007,1\n008,2\n", s.items[0].saved.first.map(read) ?? "none")
+        check("a line for a terminal names the sheet", s.command(s.selected)?.contains("--sheet People") == true, s.command(s.selected) ?? "none")
+        if let past = s.recent.first { s.again(past) } else { check("the job is remembered", false) }
+        wait { !s.working && s.still }
+        check("done again, the sheet is left out again", s.items.first?.made?.files.count == 1 && s.items.first?.without == ["Places"], "\(s.items)")
+        s.toggle(sheet: "Places")
+        check("with every sheet, the line says it", s.command(s.selected)?.contains("--all-sheets") == true, s.command(s.selected) ?? "none")
     }
 
     /// "The form says under 20 KB."
@@ -324,8 +334,51 @@ enum SelfTest {
         save(s)
         pick(s, "tsv")
         check("the file saved before is named and still there", s.unwanted.map(\.lastPathComponent) == ["m.json"] && listed(folder) == ["m.csv", "m.json"], "\(s.unwanted)")
+        try? FileManager.default.removeItem(at: folder.appendingPathComponent("m.json"))
+        write(folder.appendingPathComponent("m.json"), "mine")
+        s.putInTrash()
+        check("another file with its name is left alone", listed(trash).isEmpty && read(folder.appendingPathComponent("m.json")) == "mine" && s.note != nil, "\(listed(trash))")
+        try? FileManager.default.removeItem(at: folder.appendingPathComponent("m.json"))
+        pick(s, "json")
+        save(s)
+        pick(s, "tsv")
         s.putInTrash()
         check("it goes to the Trash, and only it", listed(trash) == ["m.json"] && listed(folder) == ["m.csv"] && s.unwanted.isEmpty, "\(listed(folder))")
+    }
+
+    /// A save is whole or not at all, and is of what was seen.
+    private static func whole(_ catalog: Catalog, _ root: URL) {
+        let folder = room(root, "whole"), out = room(root, "whole out"), a = folder.appendingPathComponent("a.csv")
+        write(a, "n\n1\n")
+        let missing = folder.appendingPathComponent("gone.csv")
+        check("a save that breaks half way takes back what it put out", (try? Store.put([a, missing], stem: "a", as: "x", in: out)) == nil && listed(out).isEmpty, "\(listed(out))")
+        var asked = 0
+        check("one that is stopped leaves nothing", (try? Store.put([a, a], stem: "a", as: "x", in: out) { asked += 1; return asked > 1 }) == nil && listed(out).isEmpty, "\(listed(out))")
+
+        let s = store(catalog)
+        s.downloads = out
+        s.add([a])
+        s.place = .downloads
+        pick(s, "tsv")
+        write(a, "n\n22\n")
+        s.save()
+        check("a file changed since it was read is not saved unseen", !s.saving && !s.finished && s.note != nil && listed(out).isEmpty, s.note ?? "")
+        wait { !s.working }
+        s.typed = { s.pick(.table, "json") }
+        save(s)
+        check("what was typed last is what is saved", listed(out) == ["a.json"], "\(listed(out))")
+
+        s.close()
+        s.add([a])
+        s.place = .downloads
+        s.pick(.table, "xlsx")
+        s.save()
+        s.add([folder.appendingPathComponent("b.csv")])
+        check("files that come while saving do not join it", s.items.count == 1 && s.note == "Not added while saving", s.note ?? "")
+        s.stop()
+        wait { s.still && !s.saving }
+        check("nothing is saved after a stop", s.items[0].making == .stopped && !s.finished && listed(out) == ["a.json"], "\(s.items[0].making) \(listed(out))")
+        check("what a button set gives way to a setting", Store.without("--max-bytes", ["--ragged", "--max-bytes", "5", "--fill"]) == ["--ragged", "--fill"])
     }
 
     /// Stop means stop: nothing is left, then or later.
@@ -351,7 +404,7 @@ enum SelfTest {
         wait(1.5) { false }
         let midway = stores.map(\.working)
         stores.forEach { $0.stop() }
-        wait(30) { stores.allSatisfy { !$0.working && !$0.saving } }
+        wait(30) { stores.allSatisfy { $0.still && !$0.saving } }
         // Long enough for work that carried on to show itself.
         wait(8) { false }
         for (n, job) in jobs.enumerated() {

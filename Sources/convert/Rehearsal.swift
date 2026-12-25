@@ -91,7 +91,7 @@ enum Rehearsal {
         play.own["close"] = { _ in store.close() }
         play.own["fix"] = { _ in
             for item in store.items {
-                if case .refused(let why) = item.making, let fix = why.fixes.first { store.apply(fix, to: item.id); return }
+                if case .refused(let why) = item.making, let fix = why.fixes.first(where: { $0.network != true }) { store.apply(fix, to: item.id); return }
             }
             print("  -> nothing offers a fix")
         }
@@ -135,7 +135,7 @@ enum Rehearsal {
                 case .running: return "making"
                 case .made: return "made"
                 case .refused(let why): return "refused(\(why.code))"
-                case .left(let words): return "left(\(words))"
+                case .already(let words), .left(let words): return "left(\(words))"
                 case .stopped: return "stopped"
                 }
             }
