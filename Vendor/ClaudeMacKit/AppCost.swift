@@ -52,6 +52,9 @@ public struct AppCost: Codable, Equatable, Sendable, Identifiable {
         return p > 0 && p < 0.095 ? (p < 0.005 ? "<0.01%" : String(format: "%.2f%%", p)) : p < 9.95 ? String(format: "%.1f%%", p) : String(format: "%.0f%%", p.rounded())
     }
 
+    /// The figures on one line. Memory is left out when the app was not running at the last look.
+    public var line: String { AppCost.percent(day) + (mem > 0 ? " \u{00B7} \(mem) MB" : "") }
+
     // MARK: The shared file
 
     public struct Sheet: Codable, Equatable, Sendable {

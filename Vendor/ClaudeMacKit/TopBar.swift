@@ -228,7 +228,7 @@ extension SettingsKit {
                         HStack(spacing: 5 * k) {
                             Image(systemName: c.isHeavy ? "exclamationmark.triangle.fill" : "gauge.with.dots.needle.0percent")
                                 .foregroundStyle(c.isHeavy ? Color.orange : Color.secondary)
-                            Text("\(AppCost.percent(c.day)) \u{00B7} \(c.mem) MB").monospacedDigit()
+                            Text(c.line).monospacedDigit()
                         }
                         .font(.system(size: 10.5 * k, weight: .medium)).foregroundStyle(.secondary)
                         .padding(.horizontal, 8 * k).padding(.vertical, 5 * k)
@@ -237,7 +237,7 @@ extension SettingsKit {
                     }
                     .buttonStyle(.plain).onHover { over = $0 }
                     .help("Average of one core over the past day, and memory now")
-                    .accessibilityLabel("This app costs \(AppCost.percent(c.day)) of one core and \(c.mem) megabytes")
+                    .accessibilityLabel("This app costs \(AppCost.percent(c.day)) of one core" + (c.mem > 0 ? " and \(c.mem) megabytes" : ""))
                     .fixedSize()
                 }
             }
