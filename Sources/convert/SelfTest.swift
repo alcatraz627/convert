@@ -293,7 +293,7 @@ enum SelfTest {
     }
 
     private static func manyFiles(_ catalog: Catalog, _ root: URL) {
-        let folder = room(root, "many"), files = ["a", "b", "c"].map { folder.appendingPathComponent($0 + ".csv") }
+        let folder = room(root, "many"), files = ["a", "b", "c", "d", "e"].map { folder.appendingPathComponent($0 + ".csv") }
         files.forEach { write($0, "n\n1\n") }
         let page = folder.appendingPathComponent("p.md")
         write(page, "# P\n")
@@ -301,14 +301,14 @@ enum SelfTest {
         s.downloads = room(root, "many out")
         s.add(files)
         s.add([page, files[0]])
-        check("a file added twice is listed once", s.items.count == 4)
+        check("a file added twice is listed once", s.items.count == 6)
         check("many go to a folder of their own", s.place == .fresh, "\(s.place)")
         try? FileManager.default.removeItem(at: files[1])
         pick(s, "json", .table)
-        check("one pick serves the kind, and only that kind", s.items.map { $0.made != nil } == [true, false, true, false], "\(s.items.map(\.making))")
+        check("one pick serves the kind, and only that kind", s.items.map { $0.made != nil } == [true, false, true, true, true, false], "\(s.items.map(\.making))")
         if case .refused(let why) = s.items[1].making { check("one failure says why", why.code == "no_file", why.code) } else { check("one failure says why", false) }
         save(s)
-        check("the rest are saved together", listed(s.downloads.appendingPathComponent("Converted")) == ["a.json", "c.json"], "\(listed(s.downloads))")
+        check("the rest are saved together", listed(s.downloads.appendingPathComponent("Converted")) == ["a.json", "c.json", "d.json", "e.json"], "\(listed(s.downloads))")
         check("and the ones that were not are counted", s.finished && s.items.filter { $0.saved.isEmpty }.map(\.name) == ["b.csv", "p.md"])
 
         // Two of the same name in different folders, into one.
