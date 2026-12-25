@@ -77,12 +77,12 @@ enum Place: Codable, Equatable, Hashable {
         case .beside: return "Beside the original"
         case .downloads: return "Downloads"
         case .desktop: return "Desktop"
-        case .fresh: return "New folder, Converted"
+        case .fresh: return "New folder in Downloads"
         case .folder(let path): return (path as NSString).lastPathComponent
         }
     }
     /// After "saved": "in Downloads".
-    var said: String { self == .beside ? "beside the original" : self == .fresh ? "in Converted, in Downloads" : "in " + words }
+    var said: String { self == .beside ? "beside the original" : self == .fresh ? "in a folder in Downloads" : "in " + words }
 }
 
 /// A job done before, kept so it can be done again in one press.
@@ -136,6 +136,11 @@ final class Store: ObservableObject {
     private let scratch: URL
     private var jobs: [UUID: Job] = [:]
     private var looks: [UUID: (key: [String], job: Job)] = [:]
+    /// Why a table could not be read, before anything is picked for it.
+    @Published private(set) var unread: [UUID: Refusal] = [:]
+    /// After saving many: a file is being looked at in place of the results.
+    @Published var browsing = false
+    private(set) var savedAt = Date.distantPast
     private var freshFolder: URL?
     private var placing: Set<UUID> = []
     /// The save under way. Stop ends it between files and inside a slow copy.
@@ -235,7 +240,7 @@ final class Store: ObservableObject {
         items.forEach { drop($0.id) }
         (items, choices, tables, selected, sheet, unwanted, note) = ([], [:], [:], nil, nil, [], nil)
         placer.stop()
-        (finished, saving, side, name, freshFolder, typed, looking) = (false, false, .before, "", nil, nil, [])
+        (finished, saving, side, name, freshFolder, typed, looking, unread, browsing) = (false, false, .before, "", nil, nil, [], [:], false)
     }
 
     private func drop(_ id: UUID) {
@@ -249,6 +254,7 @@ final class Store: ObservableObject {
     func select(_ id: UUID?) {
         selected = id
         sheet = nil
+        if finished { browsing = true }
         switch item?.making {
         case nil, .idle, .already, .left: side = .before
         default: side = .after
@@ -280,7 +286,7 @@ final class Store: ObservableObject {
     func pick(_ family: Family, _ to: String?) {
         guard !saving, choices[family]?.to != to else { return }
         typed = nil
-        change()
+        change(items(family))
         if let to {
             var choice = Choice(to: to, values: choices[family]?.values ?? [:])
             choices[family] = choice
@@ -305,7 +311,7 @@ final class Store: ObservableObject {
 
     func set(_ family: Family, _ flag: String, _ value: String?) {
         guard !saving, choices[family] != nil, choices[family]?.values[flag] != value else { return }
-        change()
+        change(items(family))
         choices[family]?.values[flag] = value
         // What a refusal's button set before gives way to what is set now.
         for item in items(family) { update(item.id) { $0.extra = Self.without(flag, $0.extra) }; make(item.id) }
@@ -319,7 +325,7 @@ final class Store: ObservableObject {
         var without = item.without
         if without.contains(name) { without.remove(name) } else { without.insert(name) }
         guard all.contains(where: { !without.contains($0) }) else { return }
-        change()
+        change([item])
         update(item.id) { $0.without = without }
         make(item.id)
         lookAtTable()
@@ -332,19 +338,20 @@ final class Store: ObservableObject {
     /// Adds what a refusal's button offers and tries again.
     func apply(_ fix: Fix, to id: UUID) {
         guard !saving else { return }
-        change()
+        change(items.filter { $0.id == id })
         update(id) { $0.extra += fix.args }
         make(id)
         if id == selected { side = .after; lookAtTable() }
     }
 
     /// A new choice after a save: what was saved may be the wrong one.
-    private func change() {
+    /// Files of another kind stay saved, and are not saved twice.
+    private func change(_ those: [Item]) {
         note = nil
         guard finished else { return }
-        if !many { unwanted += items.flatMap(\.saved) }
-        for i in items.indices { items[i].saved = []; items[i].trouble = nil }
-        finished = false
+        unwanted += those.flatMap(\.saved)
+        for item in those { update(item.id) { $0.saved = []; $0.trouble = nil } }
+        (finished, browsing) = (false, false)
     }
 
     // MARK: Making
@@ -460,7 +467,14 @@ final class Store: ObservableObject {
     /// Nothing is running or being copied, wanted or not.
     var still: Bool { alive == 0 && placing.isEmpty }
     /// Files that will have a result, made or on the way.
-    var ready: [Item] { items.filter { $0.busy || $0.made != nil } }
+    var ready: [Item] { items.filter { $0.saved.isEmpty && ($0.busy || $0.made != nil) } }
+    /// Files that could be converted and have nothing picked, by kind: "6 pictures".
+    var unpicked: [String] {
+        Family.allCases.compactMap { f in
+            let left = choices[f] == nil && f != .other ? items(f).count : 0
+            return left == 0 ? nil : f.words(left)
+        }
+    }
     /// Files looked at and not made, for the count above the list.
     var leftOut: [Item] { items.filter { $0.saved.isEmpty } }
 
@@ -477,8 +491,8 @@ final class Store: ObservableObject {
 
     /// The first rows of the table on screen, as they are and as they would be.
     private func lookAtTable() {
-        guard let item, item.family == .table, let offer = offer(item) ?? catalog.offers(for: item.url).first else { return }
-        var args = arguments(item, folder: nil)?.args ?? Arguments.make(input: item.url.path, offer: offer, catalog: catalog, values: [:], extra: [])
+        guard let item, item.family == .table, let offer = offer(item) ?? catalog.offers(for: item.url).first(where: { $0.pair.available }) else { return }
+        var args = arguments(item, folder: nil)?.args ?? Arguments.make(input: item.url.path, offer: offer, catalog: catalog, values: [:], extra: item.extra)
         args += ["--preview", "\(Self.rowsShown)"]
         if looks[item.id]?.key == args { return }
         looks[item.id]?.job.stop()
@@ -493,7 +507,10 @@ final class Store: ObservableObject {
                     self.alive -= 1
                     guard self.looks[id]?.job === job else { return }
                     self.looking.remove(id)
-                    if case .done(let report) = got { self.tables[id] = report } else { self.tables[id] = nil }
+                    switch got {
+                    case .done(let report): (self.tables[id], self.unread[id]) = (report, nil)
+                    case .refused(let why): (self.tables[id], self.unread[id]) = (nil, why)
+                    }
                 }
             }
         }
@@ -519,6 +536,15 @@ final class Store: ObservableObject {
         }
     }
 
+    /// The name the one result will really get, when the name typed is taken.
+    var takenName: String? {
+        guard !many, !finished, let item, let to = offer(item)?.pair.to, (item.made?.files.count ?? 1) == 1, let folder = folder(for: item, make: false), !cleanName.isEmpty else { return nil }
+        let plain = cleanName, ending = ending(item, to)
+        func there(_ n: Int) -> URL { folder.appendingPathComponent(plain + (n == 1 ? "" : " \(n)")).appendingPathExtension(ending) }
+        guard FileManager.default.fileExists(atPath: there(1).path) else { return plain == name ? nil : there(1).lastPathComponent }
+        return (2...9999).first { !FileManager.default.fileExists(atPath: there($0).path) }.map { there($0).lastPathComponent }
+    }
+
     /// Puts every result in its place, as each one is ready.
     func save() {
         typed?()
@@ -526,7 +552,7 @@ final class Store: ObservableObject {
         guard !saving, !finished, !ready.isEmpty, many || !cleanName.isEmpty else { return }
         note = nil
         // What is saved is what was seen. A file changed since is made and shown again first.
-        let changed = items.filter { item in item.made.map { $0.from != Mark(item.url) } ?? false }
+        let changed = items.filter { item in item.saved.isEmpty && item.made.map { $0.from != Mark(item.url) } ?? false }
         if !changed.isEmpty {
             changed.forEach { looks[$0.id] = nil; make($0.id) }
             lookAtTable()
@@ -539,7 +565,7 @@ final class Store: ObservableObject {
         settle()
     }
     /// A slash is a folder and a colon is Finder's slash; neither belongs in a name.
-    private var cleanName: String {
+    var cleanName: String {
         let plain = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-").trimmingCharacters(in: .whitespacesAndNewlines)
         return plain.hasPrefix(".") ? String(plain.drop { $0 == "." }) : plain
     }
@@ -645,6 +671,7 @@ final class Store: ObservableObject {
         if let why = items.first(where: { $0.trouble != nil })?.trouble, done.isEmpty { note = why; return }
         guard !done.isEmpty else { return }
         finished = true
+        savedAt = Date()
         if remembers { keepPicks(done) }
         let kinds = done.compactMap { choices[$0.family]?.to }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.map(Names.format)
         let limit = done.count == 1 || kinds.count == 1 ? choices[done[0].family]?.values["--max-bytes"].flatMap(Int64.init) : nil

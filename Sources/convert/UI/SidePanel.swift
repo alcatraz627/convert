@@ -17,6 +17,7 @@ struct SidePanel: View {
                     .padding(.horizontal, 16.pt).padding(.vertical, 14.pt)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .scrollIndicatorsFlash(trigger: store.choices[item.family]?.to)
                 // What a person has to know before saving never scrolls away.
                 if store.offer(item) != nil, let line = store.command(item.id) {
                     Divider()
@@ -202,7 +203,7 @@ private struct SizeLimit: View {
             HStack(spacing: 6.pt) {
                 Radio(title: "Under", on: now.map { !usual.contains($0) } ?? false) { typing = true; pass() }.fixedSize()
                 TextField("200", text: $own).textFieldStyle(.roundedBorder).font(.system(size: 13.pt)).multilineTextAlignment(.trailing).frame(width: 66.pt).focused($typing)
-                    .onSubmit { pass() }
+                    .onSubmit { pass(); typing = false }
                     .onChange(of: own) { _, text in let digits = text.filter(\.isNumber); if digits != text || digits.count > 7 { own = String(digits.prefix(7)) }; if typing { store.typed = pass } }
                     .accessibilityLabel("Under, in KB")
                 Text("KB").font(.system(size: 13.pt)).foregroundStyle(.secondary)

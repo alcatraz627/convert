@@ -176,6 +176,7 @@ enum SelfTest {
         let back = store(catalog)
         back.add([made])
         pick(back, "csv")
+        check("a taken name is said before saving", back.takenName == "ids é 2.csv", back.takenName ?? "none")
         save(back)
         guard let again = back.items[0].saved.first else { return check("xlsx to csv is saved", false, "\(back.items[0].making)") }
         check("never over the original: a free name", again.path == folder.appendingPathComponent("ids é 2.csv").path, again.path)
@@ -270,6 +271,8 @@ enum SelfTest {
         write(ragged, "a,b,c\n1,2,3\n4,5\n")
         let s = store(catalog)
         s.add([ragged])
+        wait { s.unread[s.items[0].id] != nil }
+        check("a table that cannot be read says why before anything is picked", s.unread[s.items[0].id]?.message == "Row 3 has 2 columns, the header has 3")
         pick(s, "json")
         guard case .refused(let why) = s.items[0].making else { return check("uneven rows are refused", false, "\(s.items[0].making)") }
         check("in the command's words", why.message == "Row 3 has 2 columns, the header has 3", why.message)
@@ -310,6 +313,12 @@ enum SelfTest {
         save(s)
         check("the rest are saved together", listed(s.downloads.appendingPathComponent("Converted")) == ["a.json", "c.json", "d.json", "e.json"], "\(listed(s.downloads))")
         check("and the ones that were not are counted", s.finished && s.items.filter { $0.saved.isEmpty }.map(\.name) == ["b.csv", "p.md"])
+
+        check("and what is left is named", s.unpicked == ["1 document"], "\(s.unpicked)")
+        pick(s, "html", .document)
+        check("picking for the rest later keeps what is saved", s.ready.map(\.name) == ["p.md"] && s.items[0].saved.count == 1 && s.unwanted.isEmpty, "\(s.ready.map(\.name))")
+        save(s)
+        check("and adds to the same folder, once each", listed(s.downloads.appendingPathComponent("Converted")) == ["a.json", "c.json", "d.json", "e.json", "p.html"], "\(listed(s.downloads.appendingPathComponent("Converted")))")
 
         // Two of the same name in different folders, into one.
         let twins = [room(folder, "x"), room(folder, "y")].map { $0.appendingPathComponent("t.csv") }

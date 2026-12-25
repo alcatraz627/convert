@@ -42,7 +42,9 @@ struct Stage: View {
     }
     private func title(_ item: Item) -> String {
         guard after(item), let to = store.offer(item)?.pair.to else { return item.name }
-        let stem = store.many ? item.stem : store.name
+        if let last = item.saved.first, item.saved.count == 1 { return last.lastPathComponent }
+        if let taken = store.takenName { return taken }
+        let stem = store.many ? item.stem : store.cleanName
         if let made = item.made, made.files.count > 1, let file = file(item) {
             let base = file.lastPathComponent
             return base.hasPrefix(item.stem) ? stem + base.dropFirst(item.stem.count) : base
@@ -79,6 +81,7 @@ struct Stage: View {
         if case .refused(let why) = item.making { Refused(store: store, item: item, why: why, actions: actions) }
         else if item.family == .other { Plain(symbol: "nosign", words: !store.loaded ? "Reading" : item.url.pathExtension.isEmpty ? "No conversion for a file with no ending" : "No conversion for .\(Catalog.ending(item.url))", url: item.url, actions: actions) }
         else if after(item), item.making == .stopped { Again(words: "Stopped") { store.make(item.id) } }
+        else if item.family == .table, let why = store.unread[item.id] { Refused(store: store, item: item, why: why, actions: actions) }
         else if item.family == .table { TableStage(store: store, item: item, after: after(item), open: open(item)) }
         else if after(item) {
             switch item.making {

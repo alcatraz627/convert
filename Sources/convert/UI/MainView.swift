@@ -19,7 +19,7 @@ struct MainView: View {
                         FileList(store: store).frame(width: 270.pt).background(Theme.side)
                         Divider()
                     }
-                    if store.finished, store.many { Outcome(store: store, actions: actions) }
+                    if store.finished, store.many, !store.browsing { Outcome(store: store, actions: actions) }
                     else {
                         Stage(store: store, actions: actions)
                         if let item = store.item, item.family != .other {
@@ -370,6 +370,7 @@ private struct AlsoMade: View {
 private struct Foot: View {
     @ObservedObject var store: Store
     let actions: Actions
+    @FocusState private var naming: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -390,7 +391,13 @@ private struct Foot: View {
             let to = store.offer(item)?.pair.to, n = item.made?.files.count ?? 1
             HStack(spacing: 2.pt) {
                 TextField("Name", text: $store.name).textFieldStyle(.plain).font(.system(size: 13.pt)).frame(minWidth: 90.pt)
+                    .focused($naming)
                     .onSubmit { store.save() }
+                    // A first click is to write another name, as in Finder.
+                    .onChange(of: naming) { _, on in
+                        // After the click has put its own mark in the text.
+                        if on { DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { NSApp.windows.lazy.compactMap { $0.firstResponder as? NSTextView }.first(where: \.isFieldEditor)?.selectAll(nil) } }
+                    }
                 Text(to.map { n > 1 ? "\(n) .\($0) files" : "." + store.ending(item, $0) } ?? "").font(.system(size: 13.pt)).foregroundStyle(.secondary).fixedSize()
             }
             .padding(.horizontal, 10.pt).frame(width: 250.pt, height: 30.pt)
@@ -398,8 +405,10 @@ private struct Foot: View {
             Text("in").font(.system(size: 13.pt)).foregroundStyle(.secondary)
         }
         PlacePicker(store: store, actions: actions)
+        if let taken = store.takenName { Text("as \(taken)").font(.system(size: 12.5.pt)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle) }
         Spacer()
         let n = store.ready.count
+        if store.many, n > 0, !store.unpicked.isEmpty { Text("Nothing picked for \(store.unpicked.formatted(.list(type: .and)))").font(.system(size: 12.5.pt)).foregroundStyle(Theme.amber).lineLimit(1) }
         if n == 0, let why { Text(why).font(.system(size: 12.5.pt)).foregroundStyle(.secondary) }
         Button { store.save() } label: { Text(store.many && n > 0 ? "Save \(n == 1 ? "1 file" : "\(n) files")" : "Save") }
             .buttonStyle(MainButton()).disabled(n == 0).help("Return")
@@ -432,8 +441,9 @@ private struct Foot: View {
         .padding(.horizontal, 8.pt).frame(height: 28.pt)
         .background(RoundedRectangle(cornerRadius: 7.pt).fill(Color.primary.opacity(0.07)))
         if let dragged { named.draggable(dragged) { Label(dragged.lastPathComponent, systemImage: "doc") }.help("Drag it anywhere") } else { named }
-        Text(store.many ? "" : store.place.said).font(.system(size: 12.5.pt)).foregroundStyle(.secondary).lineLimit(1)
+        Text(store.many && store.place != .fresh ? "" : store.many ? "in Downloads" : store.place.said).font(.system(size: 12.5.pt)).foregroundStyle(.secondary).lineLimit(1)
         Spacer()
+        if store.browsing { Button { store.browsing = false } label: { Label("Results", systemImage: "list.bullet") }.buttonStyle(FlatButton()) }
         Button { actions.reveal(files) } label: { Label("Show in Finder", systemImage: "folder") }.buttonStyle(FlatButton()).help("\u{2318}R")
         if files.count == 1 { Button { actions.open(files[0]) } label: { Label("Open", systemImage: "arrow.up.forward.square") }.buttonStyle(FlatButton()) }
         Button { actions.copy(files: files) } label: { Label(files.count == 1 ? "Copy file" : "Copy files", systemImage: "doc.on.doc") }.buttonStyle(FlatButton()).help("\u{2318}C")

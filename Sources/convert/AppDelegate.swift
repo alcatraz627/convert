@@ -82,7 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return w
     }
 
-    static let size = NSSize(width: 1020, height: 680), least = NSSize(width: 860, height: 560)
+    static let size = NSSize(width: 1060, height: 760), least = NSSize(width: 860, height: 560)
 
     private func show() {
         if window == nil {

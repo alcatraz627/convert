@@ -96,7 +96,8 @@ enum Keys {
         }
         guard plain else { return false }
         switch event.keyCode {
-        case 36, 76: if store.finished { store.close() } else { store.save() }
+        // A second Return in haste is not "next".
+        case 36, 76: if store.finished { if !event.isARepeat, Date().timeIntervalSince(store.savedAt) > 1 { store.close() } } else { store.save() }
         case 49: if let item = store.item, store.offer(item) != nil { store.side = store.side == .after ? .before : .after }
         case 53: if store.saving { store.stop() } else { store.close() }
         case 125: store.select(by: 1)
