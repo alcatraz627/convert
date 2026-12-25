@@ -10,6 +10,9 @@ struct Actions {
     var open: (URL) -> Void
     var choose: (Store) -> Void
     var pasteFolder: () -> URL
+    /// A folder to save in, or nil when none was chosen.
+    var folder: () -> URL?
+    var settings: () -> Void
 
     static let live = Actions(
         board: .general,
@@ -18,11 +21,21 @@ struct Actions {
         choose: { store in
             let panel = NSOpenPanel()
             panel.allowsMultipleSelection = true
-            panel.canChooseDirectories = false
-            panel.message = "Files to convert"
+            panel.canChooseDirectories = true
+            panel.message = "Files or a folder to convert"
             if panel.runModal() == .OK { store.add(panel.urls) }
         },
-        pasteFolder: { URL.downloadsDirectory })
+        pasteFolder: { URL.downloadsDirectory },
+        folder: {
+            let panel = NSOpenPanel()
+            panel.canChooseDirectories = true
+            panel.canChooseFiles = false
+            panel.canCreateDirectories = true
+            panel.message = "Save in"
+            panel.prompt = "Choose"
+            return panel.runModal() == .OK ? panel.url : nil
+        },
+        settings: { NSApp.sendAction(#selector(AppDelegate.openSettings), to: nil, from: nil) })
 
     func copy(_ text: String) {
         board.clearContents()
@@ -47,72 +60,53 @@ enum Shell {
     }
 }
 
-/// The keys of the Convert page. Settings lists them from the same table.
+/// The keys of the window. Settings lists them from the same table.
 @MainActor
 enum Keys {
     static let table: [(keys: String, does: String)] = [
-        ("1 to 9", "Pick what the selected kind becomes"),
-        ("Return", "Convert"),
+        ("1 to 9", "Pick what it becomes"),
+        ("Return", "Save, then the next file"),
+        ("Space", "Before and after"),
         ("Up, Down", "Select a file"),
         ("Delete", "Take the selected file off the list"),
-        ("Esc", "Stop, or clear the list"),
-        ("\u{2318}O", "Choose files"),
+        ("Esc", "Stop, or close the files"),
+        ("\u{2318}O", "Choose files or a folder"),
         ("\u{2318}V", "Paste a file or a picture"),
-        ("\u{2318}C", "Copy the result, or the command"),
-        ("\u{2318}R", "Show the result in Finder"),
+        ("\u{2318}C", "Copy the saved file, or the command"),
+        ("\u{2318}R", "Show it in Finder"),
+        ("\u{2318},", "Settings"),
     ]
-
-    static func results(_ store: Store) -> [URL] {
-        guard let item = store.items.first(where: { $0.id == store.selected }), case .done(let r, _) = item.state else { return [] }
-        return r.outputs.map { URL(fileURLWithPath: $0) }
-    }
-
-    /// The line for the selected file, or else for the first that has a pick:
-    /// what would run, whatever came of it. None only when nothing is picked.
-    static func command(_ store: Store) -> String? {
-        let selected = store.items.first { $0.id == store.selected }
-        for item in (selected.map { [$0] } ?? []) + store.items {
-            guard let ask = store.arguments(item.id) else { continue }
-            switch item.state {
-            case .ready(let r), .done(let r, _): return r.command
-            default: return Shell.line([ask.tool] + ask.args)
-            }
-        }
-        return nil
-    }
 
     static func handle(_ event: NSEvent, store: Store, actions: Actions) -> Bool {
         // A field being typed in keeps its keys.
         if event.window?.firstResponder is NSTextView { return false }
-        guard WindowPlace.shared.id == "convert" else { return false }
         let command = event.modifierFlags.contains(.command)
         let plain = event.modifierFlags.intersection([.command, .control, .option]).isEmpty
-        let key = event.charactersIgnoringModifiers ?? ""
+        let key = event.charactersIgnoringModifiers ?? "", saved = store.items.flatMap(\.saved)
         if command {
             switch key {
             case "o": actions.choose(store)
             case "v": store.paste(actions.board, into: actions.pasteFolder())
-            case "c":
-                let out = results(store)
-                if !out.isEmpty { actions.copy(files: out) } else if let c = Self.command(store) { actions.copy(c) } else { return false }
-            case "r":
-                let out = results(store)
-                if out.isEmpty { return false }
-                actions.reveal(out)
+            case "s": store.save()
+            case "c": if !saved.isEmpty { actions.copy(files: saved) } else if let line = store.command(store.selected) { actions.copy(line) } else { return false }
+            case "r": if !saved.isEmpty { actions.reveal(saved) } else if let item = store.item { actions.reveal([item.url]) } else { return false }
             default: return false
             }
             return true
         }
         guard plain else { return false }
         switch event.keyCode {
-        case 36, 76: store.convert()
-        case 53: if store.running { store.stop() } else { store.clear() }
+        case 36, 76: if store.finished { store.close() } else { store.save() }
+        case 49: if let item = store.item, store.offer(item) != nil { store.side = store.side == .after ? .before : .after }
+        case 53: if store.saving { store.stop() } else { store.close() }
         case 125: store.select(by: 1)
         case 126: store.select(by: -1)
         case 51, 117: if let id = store.selected { store.remove(id) }
         default:
-            guard let n = Int(key), n >= 1, let group = store.focusedGroup, n <= group.offers.count else { return false }
-            store.pick(group.id, group.offers[n - 1].id)
+            guard let n = Int(key), n >= 1, let item = store.item else { return false }
+            let all = store.targets(item.family)
+            guard n <= all.count else { return false }
+            store.pick(item.family, all[n - 1])
         }
         return true
     }

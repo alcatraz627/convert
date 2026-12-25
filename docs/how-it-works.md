@@ -5,22 +5,28 @@
 
 | Thing | Owner | The app |
 |---|---|---|
-| Formats, endings, pairs, what each loses, options | The command (`--capabilities`) | Shows it |
-| Whether a file can be converted, and why not | The command (`--dry-run --json`) | Shows the message and the fix buttons |
-| Doing it, naming the result, never replacing | The command (`IN --to FMT`) | Runs it |
-| Grouping, order on screen, colour, progress, stop | The app | |
+| Formats, endings, pairs, options | The command (`--capabilities`) | Shows them |
+| Whether a file can be converted, and why not | The command's answer | Shows the message and the fix buttons |
+| What comes out different | The command (`changes` in its answer) | Shows it, losses first |
+| A table's rows before and after | The command (`--preview 100`) | Draws them, with the changed cells marked |
+| Making it | The command (`IN --to FMT --out-dir`) | Runs it |
+| Where it is saved, under what name | The app | Copies the result there under a free name |
 
-The one table in the app is the three command names (`Engine/Tools.swift`) and the group titles of the empty screen.
+The one table in the app is the three command names (`Engine/Tools.swift`) and the words for a few formats (`Engine/Catalog.swift`).
 
 ## What a run looks like
 
 ```
-pick a format ──▶ CMD IN --to FMT [options] [--offline] --dry-run --json
-Convert        ──▶ CMD IN --to FMT [options] [--offline] --json
+pick a format ──▶ CMD IN --to FMT --out-dir OWN [options] [--offline] --json
+  a table also ──▶ CMD IN --to FMT [options] --preview 100 --json     writes nothing
+change a setting ▶ the same again; the older result is thrown away
+Save           ──▶ OWN/result is copied to its place, under a free name
 ```
 
 - Working folder: the input's folder. PATH: Homebrew and `~/.local/bin` added.
-- The line at the foot of the window is the command's own `command` field.
+- OWN is a folder in the system's temporary folder, one for each running copy. It goes when the file is closed or the app quits, and the next start clears what a crash left.
+- Three files at a time, the one on screen first; films one by one.
+- A document whose pictures go in a folder beside it is made again where it is saved, because its text names that folder.
 - `--offline` is passed to a command whose capabilities list it, so the pasted line fetches nothing either.
 - A fix button adds its `args` and asks again. A fix marked `"network": true` is not a button: its command can be copied.
 - Stop sends SIGTERM to the command's process group, then SIGKILL after 5 seconds.
@@ -39,5 +45,5 @@ Convert        ──▶ CMD IN --to FMT [options] [--offline] --json
 ## Limits
 
 - The commands report no progress: a running file shows elapsed time.
-- Cmd-Q and closing while converting ask first, then stop the command. A force quit leaves the command running to its end.
-- Folders are not converted. A file whose ending no command knows has nothing to pick.
+- Cmd-Q and closing while saving ask first, then stop the command. A force quit leaves the command running to its end.
+- A folder is read as the files in it, up to 500. WebM, MKV and e-books are made and not shown. A file whose ending no command knows has nothing to pick.

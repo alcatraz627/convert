@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.2.0 (2026-12-26)
+
+The window is built again around the file. Needs zconvert, zdoconvert and zmedia of the same date.
+
+### Added
+- The result is made as soon as you pick, and shown beside the file as it was: rows with the changed cells marked, pictures, pages, film, sound.
+- What changes, listed before saving. A sheet, page or formula that is left out is in red.
+- Every sheet of a workbook comes out. Untick the ones you do not want.
+- "Under 500 KB" and any other size, for pictures.
+- A name and a place for the result: beside the original, Downloads, the Desktop or any folder. Many files go to a folder of their own.
+- Recent, with "Same again".
+- "Move to Trash" for a result saved before the choice was changed.
+- A folder can be dropped.
+
+### Changed
+- Settings, Keys and About are in a window of their own, with the banner.
+- Nothing is written beside your file until you press Save.
+
+### Fixed
+- A workbook with several sheets gave only the first one, and did not say so.
+
 ## 0.1.0 (2026-12-25)
 
 ### Added

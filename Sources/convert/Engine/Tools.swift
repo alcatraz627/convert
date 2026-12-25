@@ -156,7 +156,7 @@ enum Run {
 
     /// Asks the command what it would do, or does it. The working folder is the
     /// input's, where a document's pictures are.
-    static func once(tool: String, args: [String], input: URL, dry: Bool, job: Job = Job()) -> (answer: Answer, stopped: Bool) {
+    static func once(tool: String, args: [String], input: URL, dry: Bool = false, job: Job = Job()) -> (answer: Answer, stopped: Bool) {
         guard let exe = Tools.path(tool) else { return (.refused(Refusal(code: "missing", message: "\(tool) is not installed")), false) }
         let result = job.run(exe, args + (dry ? ["--dry-run", "--json"] : ["--json"]), in: input.deletingLastPathComponent().path,
                              environment: Tools.environment)

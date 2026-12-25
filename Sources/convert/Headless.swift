@@ -49,10 +49,11 @@ enum Headless {
         let kind = to.uppercased()
         var line = ""
         if made.count == 1, let out = made[0].output {
-            line = "Made \(URL(fileURLWithPath: out).lastPathComponent)"
-            if let f = made[0].fidelity, f != "faithful" { line += " (\(f))" }
+            let n = made[0].outputs.count
+            line = n > 1 ? "Made \(n) \(kind) files" : "Made \(URL(fileURLWithPath: out).lastPathComponent)"
+            if let changes = made[0].changes, let first = changes.first { line += ". " + first.text + (changes.count > 1 ? ", and \(changes.count - 1) more" : "") }
         } else if !made.isEmpty {
-            line = "Made \(made.count) \(kind) files"
+            line = "Made \(made.reduce(0) { $0 + max($1.outputs.count, 1) }) \(kind) files"
         }
         if let first = failed.first {
             if !line.isEmpty { line += ". " }

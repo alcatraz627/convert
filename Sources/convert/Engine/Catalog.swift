@@ -1,4 +1,5 @@
 import Foundation
+import UniformTypeIdentifiers
 
 /// One thing a file can become: the command that does it and the pair it claims.
 struct Offer: Identifiable, Equatable, Sendable {
@@ -7,6 +8,22 @@ struct Offer: Identifiable, Equatable, Sendable {
     var id: String { tool + ":" + pair.to }
     /// The same kind again: a smaller or lighter copy.
     var sameKind: Bool { pair.from == pair.to }
+}
+
+/// The kinds a person sorts files by. One choice serves all files of a kind.
+enum Family: String, Codable, CaseIterable, Sendable {
+    case table, picture, video, sound, document, other
+    func words(_ n: Int) -> String {
+        let one = self == .sound ? "sound file" : self == .other ? "file" : rawValue
+        return "\(n) \(one)\(n == 1 ? "" : "s")"
+    }
+}
+
+/// Formats by the names people use for them. Any other is its own ending.
+enum Names {
+    static func format(_ id: String) -> String {
+        ["xlsx": "Excel", "docx": "Word", "md": "Markdown", "html": "Web page", "epub": "E-book", "webp": "WebP", "webm": "WebM"][id] ?? id.uppercased()
+    }
 }
 
 /// Everything the commands claim, together. The app holds no list of formats of
@@ -34,6 +51,16 @@ struct Catalog: Equatable, Sendable {
             guard let from = c.extensions[ending] else { return [] }
             return c.pairs.filter { $0.from == from }.map { Offer(tool: c.tool, pair: $0) }
         }
+    }
+
+    /// Sorted by what the commands take it as, and macOS's own word for media.
+    func family(_ url: URL) -> Family {
+        let all = offers(for: url)
+        if all.isEmpty { return .other }
+        if all.contains(where: { $0.tool == "zdoconvert" }) { return .document }
+        if all.contains(where: { $0.tool == "zconvert" }) { return .table }
+        if all.contains(where: { $0.pair.options.contains("--fps") }) { return .video }
+        return UTType(filenameExtension: Self.ending(url))?.conforms(to: .audio) == true ? .sound : .picture
     }
 
     /// What every one of these files can become.
@@ -67,10 +94,10 @@ enum Arguments {
         }
     }
 
-    /// A conversion beside the input under a free name, which `--to` with no
-    /// output file gives in all three commands.
-    static func make(input: String, offer: Offer, catalog: Catalog, values: [String: String], extra: [String]) -> [String] {
-        var args = [input, "--to", offer.pair.to]
+    /// With no `folder` the result goes beside the input. Either way it takes a free name.
+    static func make(input: String, name: String? = nil, folder: String? = nil, offer: Offer, catalog: Catalog, values: [String: String], extra: [String]) -> [String] {
+        var args = [input] + (name.map { [$0] } ?? []) + ["--to", offer.pair.to]
+        if let folder { args += ["--out-dir", folder] }
         args += settings(values, in: catalog.settings(offer))
         args += extra
         // A command that can be told to fetch nothing is told so, and the line shown says it.

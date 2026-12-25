@@ -75,6 +75,40 @@ struct Report: Decodable, Equatable, Sendable {
     struct Written: Decodable, Equatable, Sendable {
         var bytes: Int64?, width: Int?, height: Int?
     }
+    /// One thing this file loses on the way, counted.
+    struct Change: Decodable, Equatable, Sendable {
+        var code: String, text: String
+        var count: Int?
+    }
+    struct Sheet: Decodable, Equatable, Sendable {
+        var name: String, rows: Int, cols: Int, included: Bool
+        var output: String?
+    }
+    /// The first rows as they are and as they would be, a table for each sheet.
+    struct Preview: Decodable, Equatable, Sendable {
+        struct Table: Decodable, Equatable, Sendable {
+            struct Columns: Decodable, Equatable, Sendable { var before: [String], after: [String] }
+            enum Key: String, CodingKey { case name, included, columns, before, after, changed, total = "total_rows", renamed = "columns_changed" }
+            var name: String?, included: Bool, total: Int
+            var columns: Columns, renamed: [Int]
+            var before: [[String]], after: [[String]]
+            /// Row and column of each cell that differs.
+            var changed: [[Int]]
+
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: Key.self)
+                name = try c.decodeIfPresent(String.self, forKey: .name)
+                included = try c.decode(Bool.self, forKey: .included)
+                total = try c.decode(Int.self, forKey: .total)
+                columns = try c.decode(Columns.self, forKey: .columns)
+                renamed = try c.decode([Int].self, forKey: .renamed)
+                before = try c.decode([[String]].self, forKey: .before)
+                after = try c.decode([[String]].self, forKey: .after)
+                changed = try c.decode([[Int]].self, forKey: .changed)
+            }
+        }
+        var rows: Int, sheets: [Table]
+    }
     var output: String?
     var outputs: [String]
     var written: Written?
@@ -83,6 +117,9 @@ struct Report: Decodable, Equatable, Sendable {
     var notes: [String]
     var command: String
     var info: Info
+    var changes: [Change]?
+    var sheets: [Sheet]?
+    var preview: Preview?
 }
 
 /// Either of the two, from a command's standard output.

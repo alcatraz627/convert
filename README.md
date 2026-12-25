@@ -8,12 +8,15 @@
   <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license">
 </p>
 
-A small Mac app and a Finder entry that turn a file into another kind: tables, documents, pictures, sound, video. Three commands do every conversion (`zconvert`, `zdoconvert`, `zmedia`); the app asks them what is possible and shows the command it runs.
+Turns a file into another kind, and shows the result before it is saved: tables, documents, pictures, sound, video. Drop a file, pick what it becomes, look at it, save it. Three commands do every conversion (`zconvert`, `zdoconvert`, `zmedia`); the app asks them what is possible.
 
 <p align="center">
-  <img src="assets/screenshots/empty-dark.png" alt="Empty window" width="360">
+  <img src="assets/screenshots/table.png" alt="A workbook as CSV, with the cells that change marked" width="640">
+</p>
+<p align="center">
+  <img src="assets/screenshots/photo.png" alt="A photo made to fit under 500 KB" width="316">
   &nbsp;
-  <img src="assets/screenshots/many-mixed-dark.png" alt="Many files" width="360">
+  <img src="assets/screenshots/many.png" alt="A folder of mixed files" width="316">
 </p>
 
 ## Quick start
@@ -31,7 +34,9 @@ Convert.app/Contents/MacOS/Convert --dump   # what the commands can do
 | Finder, choose in the window | `open -b dev.convert.mac FILE...` |
 | A menu that lists formats | `Convert --targets FILE...` |
 
-- Results go beside the original under a free name; the original is never changed.
+- What comes out different is listed before you save: sheets left out, formulas that become values, a smaller size.
+- A result is saved beside the original, in Downloads or in any folder, under a free name. Nothing is ever replaced.
+- A photo can be made to fit under a size, such as 500 KB.
 - Nothing is sent over the network. A document's web pictures are left out and said.
 - The window closing ends the app. No menu bar icon, no login item.
 

@@ -10,16 +10,15 @@ enum Theme {
     static let green = Color(nsColor: .systemGreen)
     static let yellow = Color(nsColor: .systemYellow)
 
-    /// The commands' own word for what a conversion keeps, in its colour.
-    static func tint(_ fidelity: String) -> Color {
-        switch fidelity {
-        case "faithful": return green
-        case "simplified": return teal
-        case "lossy": return amber
-        case "double-lossy": return red
-        default: return .secondary
-        }
+    private static func both(_ light: NSColor, _ dark: NSColor) -> Color {
+        Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light })
     }
+    /// Behind the list and the choices, a step away from the file.
+    static let side = both(NSColor(white: 0.965, alpha: 1), NSColor(white: 0.115, alpha: 1))
+    /// The lit one of a few choices.
+    static let lit = both(.white, NSColor(white: 0.36, alpha: 1))
+    /// A table's heading, which rows pass under.
+    static let head = both(NSColor(white: 0.93, alpha: 1), NSColor(white: 0.2, alpha: 1))
 }
 
 /// With no menu bar icon, a window behind others is found again only through
@@ -65,45 +64,107 @@ struct Scaled<Content: View>: View {
 
 enum Sizes {
     static func words(_ bytes: Int64) -> String { ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) }
+    private static var known: [URL: (Int, Int)?] = [:]
+    /// A picture's width and height, read from its first bytes once.
+    static func pixels(_ item: Item) -> (Int, Int)? {
+        guard item.family == .picture else { return nil }
+        if let kept = known[item.url] { return kept }
+        var found: (Int, Int)?
+        if let source = CGImageSourceCreateWithURL(item.url as CFURL, nil), let all = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+           let w = all[kCGImagePropertyPixelWidth] as? Int, let h = all[kCGImagePropertyPixelHeight] as? Int {
+            // Held sideways, a phone writes the turn beside the picture.
+            found = (all[kCGImagePropertyOrientation] as? Int ?? 1) >= 5 ? (h, w) : (w, h)
+        }
+        known[item.url] = found
+        return found
+    }
+    /// "Today", "Yesterday", "Tuesday", then the date.
+    static func day(_ date: Date, now: Date = Date()) -> String {
+        let calendar = Calendar.current
+        if calendar.isDate(date, inSameDayAs: now) { return "Today" }
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day ?? 0
+        if days == 1 { return "Yesterday" }
+        return days < 7 ? date.formatted(.dateTime.weekday(.wide)) : date.formatted(.dateTime.day().month(.wide))
+    }
 }
 
-/// A small word on its own colour.
-struct Chip: View {
-    let text: String
-    let tint: Color
-    var body: some View {
-        Text(text)
-            .font(.system(size: 10.pt, weight: .semibold))
-            .padding(.horizontal, 6.pt).padding(.vertical, 1.5.pt)
-            .background(Capsule().fill(tint.opacity(0.2)))
-            .foregroundStyle(tint)
+/// A quiet button: its words, and a shade under the pointer.
+struct FlatButton: ButtonStyle {
+    var tint: Color = .primary
+    var rest = 0.0
+    func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration, tint: tint, rest: rest) }
+    private struct Face: View {
+        let configuration: ButtonStyle.Configuration
+        let tint: Color, rest: Double
+        @State private var over = false
+        @Environment(\.isEnabled) private var enabled
+        var body: some View {
+            configuration.label
+                .font(.system(size: 12.5.pt, weight: .medium))
+                .foregroundStyle(enabled ? tint : Color.secondary.opacity(0.5))
+                .padding(.horizontal, 8.pt).frame(height: 26.pt)
+                .background(RoundedRectangle(cornerRadius: 6.pt).fill(tint.opacity(!enabled ? 0 : configuration.isPressed ? 0.24 : over ? 0.12 : rest)))
+                .contentShape(Rectangle())
+                .fixedSize()
+                .onHover { over = $0 }
+                .scaleEffect(configuration.isPressed && !KitMotion.still ? 0.97 : 1)
+                .animation(KitMotion.fast, value: over)
+        }
+    }
+}
+
+/// The one press that does the work.
+struct MainButton: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 13.pt, weight: .semibold))
+            .foregroundStyle(enabled ? Color.white : Color.secondary)
+            .padding(.horizontal, 16.pt).frame(height: 32.pt)
+            .background(RoundedRectangle(cornerRadius: 7.pt).fill(enabled ? Color.accentColor.opacity(configuration.isPressed ? 0.8 : 1) : Color.primary.opacity(0.08)))
+            .contentShape(Rectangle())
             .fixedSize()
     }
 }
 
-/// A button that is an icon and a word, with a shade under the pointer.
-struct QuietButton: View {
-    let title: String
-    let symbol: String
-    var tint: Color = .primary
-    var help: String?
-    let act: () -> Void
-    @State private var over = false
-
+/// A few choices side by side, one of them lit.
+struct Segments<Value: Equatable>: View {
+    let options: [(String, Value)]
+    let chosen: Value
+    let pick: (Value) -> Void
     var body: some View {
-        Button(action: act) {
-            Label(title, systemImage: symbol)
-                .font(.system(size: 11.5.pt, weight: .medium))
-                .foregroundStyle(tint)
-                .padding(.horizontal, 8.pt).padding(.vertical, 4.pt)
-                .background(RoundedRectangle(cornerRadius: 6.pt).fill(Color.primary.opacity(over ? 0.12 : 0.05)))
-                .contentShape(Rectangle())
-                .fixedSize()
+        HStack(spacing: 0) {
+            ForEach(options, id: \.0) { name, value in
+                Button { pick(value) } label: {
+                    Text(name).font(.system(size: 12.5.pt, weight: chosen == value ? .medium : .regular))
+                        .foregroundStyle(chosen == value ? Color.primary : Color.secondary)
+                        .padding(.horizontal, 11.pt).frame(height: 24.pt)
+                        .background(RoundedRectangle(cornerRadius: 6.pt).fill(chosen == value ? Theme.lit : .clear).shadow(color: .black.opacity(chosen == value ? 0.18 : 0), radius: 1.5, y: 1))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(chosen == value ? .isSelected : [])
+            }
         }
-        .buttonStyle(KitPressStyle())
-        .onHover { over = $0 }
-        .animation(KitMotion.fast, value: over)
-        .help(help ?? title)
+        .padding(2.pt)
+        .background(RoundedRectangle(cornerRadius: 8.pt).fill(Color.primary.opacity(0.06)))
+    }
+}
+
+/// A tick that draws itself once when a file is saved.
+struct Tick: View {
+    @State private var drawn: CGFloat = 0
+    var body: some View {
+        Path { p in
+            p.move(to: CGPoint(x: 2.pt, y: 7.pt))
+            p.addLine(to: CGPoint(x: 5.5.pt, y: 10.5.pt))
+            p.addLine(to: CGPoint(x: 12.pt, y: 3.pt))
+        }
+        .trim(from: 0, to: KitMotion.still ? 1 : drawn)
+        .stroke(Theme.green, style: StrokeStyle(lineWidth: 2.pt, lineCap: .round, lineJoin: .round))
+        .frame(width: 14.pt, height: 13.pt)
+        .onAppear { withAnimation(.easeOut(duration: 0.4)) { drawn = 1 } }
+        .accessibilityLabel("Saved")
     }
 }
 
