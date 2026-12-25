@@ -56,12 +56,16 @@ enum Keys {
         return r.outputs.map { URL(fileURLWithPath: $0) }
     }
 
+    /// The selected file's line, or the first there is when that one has none.
     static func command(_ store: Store) -> String? {
-        guard let item = store.items.first(where: { $0.id == store.selected }) ?? store.items.first else { return nil }
-        switch item.state {
-        case .ready(let r), .done(let r, _): return r.command
-        default: return nil
+        let selected = store.items.first { $0.id == store.selected }
+        for item in (selected.map { [$0] } ?? []) + store.items {
+            switch item.state {
+            case .ready(let r), .done(let r, _): return r.command
+            default: continue
+            }
         }
+        return nil
     }
 
     static func handle(_ event: NSEvent, store: Store, actions: Actions) -> Bool {

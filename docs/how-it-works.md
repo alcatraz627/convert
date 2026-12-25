@@ -39,5 +39,5 @@ Convert        ──▶ CMD IN --to FMT [options] [--offline] --json
 ## Limits
 
 - The commands report no progress: a running file shows elapsed time.
-- Two converts of the same folder from two places (window and Finder) can race for one name in `zconvert` and `zdoconvert`.
+- Cmd-Q and closing while converting ask first, then stop the command. A force quit leaves the command running to its end.
 - Folders are not converted. A file whose ending no command knows has nothing to pick.

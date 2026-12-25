@@ -41,6 +41,22 @@ enum Rehearsal {
             let end = Date().addingTimeInterval(limit)
             while !done() && Date() < end { play.wait(0.05) }
         }
+        // What the window server shows, or, when the screen is locked and it shows
+        // nothing, the window drawn by itself. The log says which.
+        play.own["shot"] = { name in
+            let file = URL(fileURLWithPath: dir).appendingPathComponent(name + ".png")
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+            p.arguments = ["-x", "-o", "-l", "\(w.windowNumber)", file.path]
+            p.standardError = FileHandle.nullDevice
+            if !CommandLine.arguments.contains("--drawn") { try? p.run() }
+            while p.isRunning { play.wait(0.02) }
+            if FileManager.default.fileExists(atPath: file.path) { return }
+            guard let view = w.contentView, let bits = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+            view.cacheDisplay(in: view.bounds, to: bits)
+            try? bits.representation(using: .png, properties: [:])?.write(to: file)
+            print("  drawn off screen: \(name)")
+        }
         play.own["load"] = { _ in
             let found = Tools.load()
             store.take(found.catalog, problems: found.problems)
