@@ -1,8 +1,8 @@
 #!/bin/bash
-# Build Convert.app from the SwiftPM workspace.
+# Build mac-convert.app from the SwiftPM workspace.
 #
 # Usage:
-#   ./build.sh              release build -> ./Convert.app
+#   ./build.sh              release build -> ./mac-convert.app
 #   ./build.sh --install    also copy to ~/Applications (what Finder and Spotlight use)
 #   ./build.sh --test       debug build and run the self-test
 #
@@ -18,26 +18,26 @@ if [[ -x ../claude-mac-kit/scripts/kit-sync.sh ]]; then
         echo "[build] WARN: Vendor differs from ../claude-mac-kit; run ../claude-mac-kit/scripts/kit-sync.sh"
 fi
 
-APP="Convert.app"
-EXEC="Convert"
+APP="mac-convert.app"
+EXEC="mac-convert"
 VERSION="$(cat VERSION)"
 mode="${1:-}"
 
 if [[ "$mode" == "--test" ]]; then
     swift build -c debug -q
-    exec .build/debug/convert --self-test
+    exec .build/debug/mac-convert --self-test
 fi
 
 swift build -c release -q
 rm -rf "${APP}"
 mkdir -p "${APP}/Contents/MacOS" "${APP}/Contents/Resources"
-cp -f .build/release/convert "${APP}/Contents/MacOS/${EXEC}"
+cp -f .build/release/mac-convert "${APP}/Contents/MacOS/${EXEC}"
 cp -f Resources/Info.plist "${APP}/Contents/Info.plist"
 plutil -replace CFBundleShortVersionString -string "${VERSION}" "${APP}/Contents/Info.plist"
 plutil -replace CFBundleVersion -string "${VERSION}" "${APP}/Contents/Info.plist"
 cp -f CHANGELOG.md "${APP}/Contents/Resources/CHANGELOG.md"
 rm -rf .build/AppIcon.iconset
-.build/release/convert --render-icon .build/AppIcon.iconset
+.build/release/mac-convert --render-icon .build/AppIcon.iconset
 iconutil -c icns -o "${APP}/Contents/Resources/AppIcon.icns" .build/AppIcon.iconset
 app_sign "${APP}"
 echo "[build] OK -> ${APP}"

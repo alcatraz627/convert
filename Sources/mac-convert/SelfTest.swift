@@ -2,7 +2,7 @@ import AppKit
 import ClaudeMacKit
 import Foundation
 
-/// `Convert --self-test`: the app's rules, and the app's own path through the
+/// `mac-convert --self-test`: the app's rules, and the app's own path through the
 /// installed commands on made-up files in a temporary folder.
 @MainActor
 enum SelfTest {
@@ -428,7 +428,7 @@ enum SelfTest {
     private static func pasting(_ catalog: Catalog, _ root: URL) {
         let folder = room(root, "paste")
         // A clipboard of its own, so the owner's is never read or written.
-        let board = NSPasteboard(name: .init("dev.convert.selftest"))
+        let board = NSPasteboard(name: .init("dev.mac-convert.selftest"))
         defer { board.releaseGlobally() }
         board.clearContents()
         let s = store(catalog)
@@ -446,9 +446,14 @@ enum SelfTest {
         let folder = room(root, "remembered"), a = folder.appendingPathComponent("a.csv"), b = folder.appendingPathComponent("b.csv")
         write(a, "n\n1\n")
         write(b, "n\n2\n")
-        let suite = "dev.convert.selftest.\(getpid())"
+        let suite = "dev.mac-convert.selftest.\(getpid())"
         guard let defaults = UserDefaults(suiteName: suite) else { return check("a settings store of its own", false) }
-        defer { defaults.removePersistentDomain(forName: suite) }
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            // macOS writes the emptied store back a moment later, a file for every run of this test.
+            CFPreferencesAppSynchronize(suite as CFString)
+            try? FileManager.default.removeItem(at: URL.libraryDirectory.appendingPathComponent("Preferences/\(suite).plist"))
+        }
         let first = Store(defaults: defaults)
         first.take(catalog)
         first.add([a])
@@ -471,7 +476,7 @@ enum SelfTest {
         if let past = second.recent.first { second.again(past) }
         check("unless its file is gone", second.items.isEmpty && second.recent.isEmpty)
 
-        let board = NSPasteboard(name: .init("dev.convert.selftest.files"))
+        let board = NSPasteboard(name: .init("dev.mac-convert.selftest.files"))
         defer { board.releaseGlobally() }
         board.clearContents()
         board.writeObjects([b as NSURL])
@@ -492,8 +497,8 @@ enum SelfTest {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let a = folder.appendingPathComponent("a.csv")
         write(a, "n\n1\n")
-        setenv("CONVERT_NOTIFY", "print", 1)
-        defer { unsetenv("CONVERT_NOTIFY") }
+        setenv("MAC_CONVERT_NOTIFY", "print", 1)
+        defer { unsetenv("MAC_CONVERT_NOTIFY") }
         check("--to makes the file without a window", Headless.convert([a.path], to: "json") == 0
               && FileManager.default.fileExists(atPath: folder.appendingPathComponent("a.json").path))
         check("and a format it cannot make is a failure", Headless.convert([a.path], to: "mp3") == 1)
@@ -524,8 +529,8 @@ enum SelfTest {
         let fake = folder.appendingPathComponent("zconvert")
         write(fake, "#!/bin/sh\necho '{\"tool\":\"zconvert\",\"version\":\"9\",\"shape\":2,\"formats\":[],\"extensions\":{},\"pairs\":[],\"options\":[],\"flags\":[]}'\n")
         try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fake.path)
-        setenv("CONVERT_BIN", folder.path, 1)
-        defer { unsetenv("CONVERT_BIN") }
+        setenv("MAC_CONVERT_BIN", folder.path, 1)
+        defer { unsetenv("MAC_CONVERT_BIN") }
         let found = Tools.load()
         check("a newer shape is not half read", found.catalog.isEmpty && found.problems["zconvert"] == "Newer than this app", "\(found.problems)")
         check("a missing command is named", found.problems["zmedia"] == "Not installed")

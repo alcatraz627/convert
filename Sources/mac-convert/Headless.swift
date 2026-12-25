@@ -4,10 +4,10 @@ import Foundation
 enum Headless {
     static func say(_ message: String) {
         // Tests read the line instead of putting a notification on the screen.
-        if ProcessInfo.processInfo.environment["CONVERT_NOTIFY"] == "print" { print("notify: \(message)"); return }
+        if ProcessInfo.processInfo.environment["MAC_CONVERT_NOTIFY"] == "print" { print("notify: \(message)"); return }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-        p.arguments = ["-e", "on run argv", "-e", "display notification (item 1 of argv) with title \"Convert\"", "-e", "end run", "--", message]
+        p.arguments = ["-e", "on run argv", "-e", "display notification (item 1 of argv) with title \"mac-convert\"", "-e", "end run", "--", message]
         try? p.run()
         p.waitUntilExit()
     }

@@ -8,10 +8,10 @@ enum Tools {
     static let names = ["zconvert", "zdoconvert", "zmedia"]
     static var home: String { NSHomeDirectory() }
 
-    /// Where a command may be. `CONVERT_BIN` puts one folder first, for tests.
+    /// Where a command may be. `MAC_CONVERT_BIN` puts one folder first, for tests.
     static var folders: [String] {
         var all = [home + "/.local/bin", "/opt/homebrew/bin", "/usr/local/bin"]
-        if let first = getenv("CONVERT_BIN").map({ String(cString: $0) }), !first.isEmpty { all = [first] }
+        if let first = getenv("MAC_CONVERT_BIN").map({ String(cString: $0) }), !first.isEmpty { all = [first] }
         return all
     }
 

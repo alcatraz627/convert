@@ -1,4 +1,4 @@
-# Convert agent guide
+# mac-convert agent guide
 
 Reader: an agent about to change this repo.
 
@@ -24,7 +24,7 @@ A change is judged by these, done from start to end in the window, not by whethe
 
 | Part | Code | Job |
 |---|---|---|
-| Contract | `Sources/convert/Engine/Contract.swift` | The JSON the commands speak |
+| Contract | `Sources/mac-convert/Engine/Contract.swift` | The JSON the commands speak |
 | Catalog | `Engine/Catalog.swift` | What each file can become, and the arguments |
 | Commands | `Engine/Tools.swift` | Finding the three commands, running and stopping them |
 | State | `Store.swift` | The files, what they become, making, saving, what was done before |
@@ -40,7 +40,7 @@ A change is judged by these, done from start to end in the window, not by whethe
 ./build.sh --test                      # self-test, must end in ALL PASS
 ./build.sh --install                   # release build into ~/Applications
 bash tests/live.sh                     # the installed app, out of sight: open, take a file, close, no process
-.build/debug/convert --rehearse DIR "load; add /path/a.csv; key 2; settle; shot x; key return; saved"
+.build/debug/mac-convert --rehearse DIR "load; add /path/a.csv; key 2; settle; shot x; key return; saved"
 ```
 
 A bare `swift build` fails on `@State` with the newest SDK; source `tools/sdk.sh` first (`build.sh` does).

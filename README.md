@@ -1,6 +1,6 @@
 <!-- reader: developer -->
 <div align="center">
-  <img src="assets/cover.svg" alt="Convert" width="640">
+  <img src="assets/cover.svg" alt="mac-convert" width="640">
 </div>
 
 <p align="center">
@@ -25,14 +25,14 @@ Needs macOS 14+, the Command Line Tools, and the three commands on PATH. They ar
 
 ```bash
 ./build.sh --install                 # builds and copies to ~/Applications
-Convert.app/Contents/MacOS/Convert --dump   # what the commands can do
+mac-convert.app/Contents/MacOS/mac-convert --dump   # what the commands can do
 ```
 
 | From | Run |
 |---|---|
-| Finder, format known | `~/Applications/Convert.app/Contents/MacOS/Convert --to csv FILE...` |
-| Finder, choose in the window | `open -b dev.convert.mac FILE...` |
-| A menu that lists formats | `Convert --targets FILE...` |
+| Finder, format known | `~/Applications/mac-convert.app/Contents/MacOS/mac-convert --to csv FILE...` |
+| Finder, choose in the window | `open -b dev.mac-convert.window FILE...` |
+| A menu that lists formats | `mac-convert --targets FILE...` |
 
 - What comes out different is listed before you save: sheets left out, formulas that become values, a smaller size.
 - A result is saved beside the original, in Downloads or in any folder, under a free name. Nothing is ever replaced.

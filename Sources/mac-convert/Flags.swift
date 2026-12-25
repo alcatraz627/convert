@@ -10,13 +10,13 @@ enum Flags: Equatable {
     case wrong(String)
 
     static let usage = """
-    usage: Convert [FILE...]           open the window with these files
-           Convert --to FMT FILE...    convert without a window, one notification
-           Convert --targets FILE...   print what all of the files can become
-           Convert --dump              print what zconvert, zdoconvert and zmedia can do
-           Convert --self-test         check the app against the installed commands
-           Convert --rehearse DIR STEPS   drive the window out of sight, with pictures
-           Convert --render-icon DIR   write the app icon as an .iconset
+    usage: mac-convert [FILE...]           open the window with these files
+           mac-convert --to FMT FILE...    convert without a window, one notification
+           mac-convert --targets FILE...   print what all of the files can become
+           mac-convert --dump              print what zconvert, zdoconvert and zmedia can do
+           mac-convert --self-test         check the app against the installed commands
+           mac-convert --rehearse DIR STEPS   drive the window out of sight, with pictures
+           mac-convert --render-icon DIR   write the app icon as an .iconset
     A file whose name starts with a dash goes after --.
     """
 

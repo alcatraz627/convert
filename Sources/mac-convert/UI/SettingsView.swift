@@ -36,12 +36,12 @@ struct SettingsView: View {
     ], pages: settings, kept: "settings.search")
 
     static let facts = SettingsKit.Facts(
-        name: "Convert", line: "A file in, the kind you need out",
+        name: "mac-convert", line: "A file in, the kind you need out",
         version: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev",
-        repo: URL(string: "https://github.com/alcatraz627/convert")!,
+        repo: URL(string: "https://github.com/alcatraz627/mac-convert")!,
         places: [.init("App", "app", Bundle.main.bundlePath),
                  .init("Commands", "terminal", "~/Code/Claude/its-my-config/shell/zcmd/tools"),
-                 .init("Settings", "gearshape", "~/Library/Preferences/dev.convert.mac.plist")])
+                 .init("Settings", "gearshape", "~/Library/Preferences/dev.mac-convert.window.plist")])
 
     var body: some View {
         VStack(spacing: 0) {

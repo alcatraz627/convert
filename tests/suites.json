@@ -19,42 +19,42 @@
  "breaks": [
   {
    "name": "a made-up pair is offered",
-   "file": "Sources/convert/Engine/Catalog.swift",
+   "file": "Sources/mac-convert/Engine/Catalog.swift",
    "find": "return c.pairs.filter { $0.from == from }.map { Offer(tool: c.tool, pair: $0) }",
    "replace": "return c.pairs.filter { $0.from == from && $0.to != \"baz\" }.map { Offer(tool: c.tool, pair: $0) }",
    "suite": "self-test"
   },
   {
    "name": "stop reaches the command",
-   "file": "Sources/convert/Engine/Tools.swift",
+   "file": "Sources/mac-convert/Engine/Tools.swift",
    "find": "| POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF",
    "replace": "",
    "suite": "self-test"
   },
   {
    "name": "one failure does not stop the rest",
-   "file": "Sources/convert/Store.swift",
+   "file": "Sources/mac-convert/Store.swift",
    "find": "                    self.pump()\n                    self.settle()",
    "replace": "                    if case .refused = got.answer { self.items.forEach { i in self.update(i.id) { if $0.making == .waiting { $0.making = .stopped } } } }\n                    self.pump()\n                    self.settle()",
    "suite": "self-test"
   },
   {
    "name": "a saved file never takes the place of another",
-   "file": "Sources/convert/Store.swift",
+   "file": "Sources/mac-convert/Store.swift",
    "find": "if fm.fileExists(atPath: to.path) { continue }",
    "replace": "try? fm.removeItem(at: to)",
    "suite": "self-test"
   },
   {
    "name": "a sheet left out is not in the file",
-   "file": "Sources/convert/Store.swift",
+   "file": "Sources/mac-convert/Store.swift",
    "find": "in all where !item.without.contains(s.name) { extra +=",
    "replace": "in all { extra +=",
    "suite": "self-test"
   },
   {
    "name": "a newer shape is not half read",
-   "file": "Sources/convert/Engine/Tools.swift",
+   "file": "Sources/mac-convert/Engine/Tools.swift",
    "find": "if c.shape == knownShape",
    "replace": "if c.shape >= knownShape",
    "suite": "self-test"

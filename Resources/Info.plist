@@ -3,13 +3,13 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleIdentifier</key>
-    <string>dev.convert.mac</string>
+    <string>dev.mac-convert.window</string>
     <key>CFBundleName</key>
-    <string>Convert</string>
+    <string>mac-convert</string>
     <key>CFBundleDisplayName</key>
-    <string>Convert</string>
+    <string>mac-convert</string>
     <key>CFBundleExecutable</key>
-    <string>Convert</string>
+    <string>mac-convert</string>
     <key>CFBundleVersion</key>
     <string>0</string>
     <key>CFBundleShortVersionString</key>
@@ -44,10 +44,10 @@
         </dict>
     </array>
     <key>NSDesktopFolderUsageDescription</key>
-    <string>Convert reads the file you give it and writes the result beside it.</string>
+    <string>mac-convert reads the file you give it and writes the result beside it.</string>
     <key>NSDocumentsFolderUsageDescription</key>
-    <string>Convert reads the file you give it and writes the result beside it.</string>
+    <string>mac-convert reads the file you give it and writes the result beside it.</string>
     <key>NSDownloadsFolderUsageDescription</key>
-    <string>Convert reads the file you give it and writes the result beside it.</string>
+    <string>mac-convert reads the file you give it and writes the result beside it.</string>
 </dict>
 </plist>

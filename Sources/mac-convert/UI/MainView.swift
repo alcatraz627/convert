@@ -54,7 +54,7 @@ private struct Bar: View {
     let actions: Actions
     var body: some View {
         HStack(spacing: 6.pt) {
-            Text(store.many ? "\(store.items.count) files" : "Convert").font(.system(size: 13.pt, weight: .semibold)).monospacedDigit()
+            Text(store.many ? "\(store.items.count) files" : "mac-convert").font(.system(size: 13.pt, weight: .semibold)).monospacedDigit()
             if !store.problems.isEmpty, !store.catalog.isEmpty {
                 Button { actions.settings() } label: { Label(store.problems.count == 1 ? "1 command missing" : "\(store.problems.count) commands missing", systemImage: "exclamationmark.triangle") }
                     .buttonStyle(FlatButton(tint: Theme.amber)).help(store.problems.map { "\($0.key): \($0.value)" }.sorted().joined(separator: "\n"))

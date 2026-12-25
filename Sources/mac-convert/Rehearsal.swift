@@ -26,7 +26,7 @@ enum Rehearsal {
 
         let store = Store()
         store.remembers = false
-        let board = NSPasteboard(name: .init("dev.convert.rehearsal"))
+        let board = NSPasteboard(name: .init("dev.mac-convert.rehearsal"))
         board.clearContents()
         defer { board.releaseGlobally() }
         let pasted = URL(fileURLWithPath: dir).appendingPathComponent("pasted")

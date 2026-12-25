@@ -35,12 +35,12 @@ Save           ──▶ OWN/result is copied to its place, under a free name
 
 | Call | Does |
 |---|---|
-| `Convert FILE...` / `open -b dev.convert.mac FILE...` | The window with the files |
-| `Convert --to FMT FILE...` | Converts with no window, one notification, exit 1 if any file was not made |
-| `Convert --targets FILE...` | What all the files can become, one a line |
-| `Convert --dump` | Every command and pair |
-| `Convert --self-test` | The checks, through the installed commands |
-| `Convert --rehearse DIR STEPS` | The window driven out of sight, with pictures |
+| `mac-convert FILE...` / `open -b dev.mac-convert.window FILE...` | The window with the files |
+| `mac-convert --to FMT FILE...` | Converts with no window, one notification, exit 1 if any file was not made |
+| `mac-convert --targets FILE...` | What all the files can become, one a line |
+| `mac-convert --dump` | Every command and pair |
+| `mac-convert --self-test` | The checks, through the installed commands |
+| `mac-convert --rehearse DIR STEPS` | The window driven out of sight, with pictures |
 
 ## Limits
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- The app is called mac-convert, everywhere. It was Convert.
+
 ## 0.2.0 (2026-12-26)
 
 The window is built again around the file. Needs zconvert, zdoconvert and zmedia of the same date.
@@ -31,5 +36,5 @@ The window is built again around the file. Needs zconvert, zdoconvert and zmedia
 - A window that turns files into another kind, using zconvert, zdoconvert and zmedia.
 - What each target loses is on its button, and the command is shown and can be copied.
 - Many files at once, with one choice for each kind. Paste a file or a picture.
-- `Convert --to FMT FILE...` for Finder quick actions, with one notification.
+- `mac-convert --to FMT FILE...` for Finder quick actions, with one notification.
 - In the Dock and app switcher while its window is open, unless switched off.

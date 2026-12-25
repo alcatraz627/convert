@@ -11,9 +11,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var settings: NSWindow?
     private var first: [URL]
     private var keys: Any?
-    /// `CONVERT_UNSEEN=<seconds>`: the real app for a test, its window under the
+    /// `MAC_CONVERT_UNSEEN=<seconds>`: the real app for a test, its window under the
     /// desktop picture, closed again after that long. It never comes to the front.
-    static let unseen = ProcessInfo.processInfo.environment["CONVERT_UNSEEN"].flatMap(Double.init)
+    static let unseen = ProcessInfo.processInfo.environment["MAC_CONVERT_UNSEEN"].flatMap(Double.init)
 
     init(files: [URL]) {
         first = files
@@ -21,7 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        AppMenu.install(appName: "Convert", settings: (self, #selector(openSettings)))
+        AppMenu.install(appName: "mac-convert", settings: (self, #selector(openSettings)))
         LookStore.shared.look.apply()
         if !first.isEmpty { store.add(first); first = [] }
         store.load()
@@ -45,7 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
-    /// Files dropped on the icon, "Open With", and `open -b dev.convert.mac`.
+    /// Files dropped on the icon, "Open With", and `open -b dev.mac-convert.window`.
     func application(_ application: NSApplication, open urls: [URL]) {
         if window == nil { first += urls; return }
         store.add(urls)
@@ -60,7 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// The Settings window, over the main one.
     @objc func openSettings() {
         WindowPlace.shared.openSettings()
-        if settings == nil { settings = make(Scaled { [store] in SettingsView(store: store, actions: .live) }, "Convert Settings", NSSize(width: 660, height: 560), kept: "settings") }
+        if settings == nil { settings = make(Scaled { [store] in SettingsView(store: store, actions: .live) }, "mac-convert Settings", NSSize(width: 660, height: 560), kept: "settings") }
         guard Self.unseen == nil else { return }
         settings?.makeKeyAndOrderFront(nil)
     }
@@ -86,7 +86,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func show() {
         if window == nil {
-            window = make(Scaled { [store] in MainView(store: store, actions: .live) }, "Convert", Self.size, kept: "file")
+            window = make(Scaled { [store] in MainView(store: store, actions: .live) }, "mac-convert", Self.size, kept: "file")
             window?.contentMinSize = Self.least
         }
         if Self.unseen != nil {

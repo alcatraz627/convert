@@ -795,7 +795,7 @@ final class Store: ObservableObject {
     // MARK: The app's own folder
 
     /// One folder for each running copy, by its process number.
-    nonisolated static var workshop: URL { FileManager.default.temporaryDirectory.appendingPathComponent("dev.convert.results") }
+    nonisolated static var workshop: URL { FileManager.default.temporaryDirectory.appendingPathComponent("dev.mac-convert.results") }
     /// Takes away what a copy that crashed left behind.
     nonisolated static func sweep() {
         for folder in (try? FileManager.default.contentsOfDirectory(at: workshop, includingPropertiesForKeys: nil)) ?? [] {
