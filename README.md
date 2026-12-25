@@ -18,7 +18,7 @@ A small Mac app and a Finder entry that turn a file into another kind: tables, d
 
 ## Quick start
 
-Needs macOS 14+, the Command Line Tools, and the three commands on PATH (`zcmd install` in its-my-config).
+Needs macOS 14+, the Command Line Tools, and the three commands on PATH. They are not published yet; without them the window says which one is missing.
 
 ```bash
 ./build.sh --install                 # builds and copies to ~/Applications
