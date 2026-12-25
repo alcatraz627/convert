@@ -17,6 +17,8 @@ struct FileRow: View {
                 HStack(spacing: 8.pt) {
                     Text(item.name).font(.system(size: 12.5.pt, weight: .medium)).lineLimit(1).truncationMode(.middle).help(item.url.path)
                     if item.bytes > 0 { Text(Sizes.words(item.bytes)).font(.system(size: 11.pt)).foregroundStyle(.secondary).monospacedDigit().fixedSize() }
+                    // What the source is, beside the source: a result's size is said by the result.
+                    if let shape = source.flatMap(shape) { Text(shape).font(.system(size: 11.pt)).foregroundStyle(.tertiary).fixedSize() }
                     Spacer(minLength: 0)
                 }
                 state
@@ -28,6 +30,27 @@ struct FileRow: View {
         .contentShape(Rectangle())
         .onTapGesture { store.selected = item.id }
         .onHover { over = $0 }
+    }
+
+    private var source: Report.Info? {
+        switch item.state {
+        case .ready(let r), .done(let r, _): return r.info
+        default: return nil
+        }
+    }
+
+    /// What this file loses when it is more than the pair's card says, such as
+    /// all but the first page.
+    private func more(_ r: Report) -> String? {
+        let pair = store.groups.first { g in g.items.contains { $0.id == item.id } }.flatMap { store.offer(for: $0)?.pair }
+        return r.lost.isEmpty || r.lost == pair?.lost ? nil : r.lost
+    }
+
+    @ViewBuilder private func losses(_ r: Report) -> some View {
+        if let lost = more(r) {
+            Label("Loses: \(lost)", systemImage: "minus.circle").font(.system(size: 11.pt)).foregroundStyle(Theme.tint(r.fidelity ?? ""))
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     @ViewBuilder private var trailing: some View {
@@ -61,8 +84,8 @@ struct FileRow: View {
                 Image(systemName: "arrow.turn.down.right").foregroundStyle(Theme.teal)
                 Text(outName(r)).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary).help(r.output ?? "")
                 if let f = r.fidelity { Chip(text: f, tint: Theme.tint(f)).help(r.lost.isEmpty ? "Nothing lost" : "Loses: \(r.lost)") }
-                if let shape = shape(r.info) { Text(shape).foregroundStyle(.tertiary).fixedSize() }
             }
+            losses(r)
             notes(r.notes)
         case .refused(let why), .failed(let why):
             Problem(store: store, id: item.id, why: why, actions: actions)
@@ -79,9 +102,11 @@ struct FileRow: View {
                 Tick()
                 Text(outName(r)).fontWeight(.semibold).lineLimit(1).truncationMode(.middle).help(r.output ?? "")
                 Text(Sizes.words(bytes)).foregroundStyle(.secondary).monospacedDigit().fixedSize()
+                if let w = r.written?.width, let h = r.written?.height { Text("\(w) \u{00D7} \(h)").foregroundStyle(.tertiary).fixedSize() }
                 if let f = r.fidelity { Chip(text: f, tint: Theme.tint(f)).help(r.lost.isEmpty ? "Nothing lost" : "Lost: \(r.lost)") }
             }
             if item.bytes > 0, bytes > 0 { SizeBars(before: item.bytes, after: bytes) }
+            losses(r)
             notes(r.notes)
         case .stopped:
             line { Image(systemName: "stop.circle").foregroundStyle(Theme.amber); Text("Stopped").foregroundStyle(.secondary) }

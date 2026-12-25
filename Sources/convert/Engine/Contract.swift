@@ -69,8 +69,13 @@ struct Report: Decodable, Equatable, Sendable {
         var duration: Double?
         var sheets: [String]?
     }
+    /// The size of what was made. `info` is about the source, never the result.
+    struct Written: Decodable, Equatable, Sendable {
+        var bytes: Int64?, width: Int?, height: Int?
+    }
     var output: String?
     var outputs: [String]
+    var written: Written?
     var fidelity: String?
     var lost: String
     var notes: [String]

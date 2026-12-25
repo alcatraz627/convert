@@ -276,7 +276,8 @@ final class Store: ObservableObject {
         working.async {
             let got = Run.once(tool: ask.tool, args: ask.args, input: ask.input, dry: false, job: job)
             var bytes: Int64 = 0
-            if case .done(let r) = got.answer { bytes = r.outputs.reduce(0) { $0 + Self.size(URL(fileURLWithPath: $1)) } }
+            // Its own figure first: `outputs` can name a folder that was already there.
+            if case .done(let r) = got.answer { bytes = r.written?.bytes ?? r.output.map { Self.size(URL(fileURLWithPath: $0)) } ?? 0 }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     switch got.answer {
@@ -340,16 +341,7 @@ final class Store: ObservableObject {
         note = "No file or picture to paste"
     }
 
-    /// The size of a file, or of everything in a folder a conversion wrote.
     nonisolated static func size(_ url: URL) -> Int64 {
-        let fm = FileManager.default
-        var folder: ObjCBool = false
-        guard fm.fileExists(atPath: url.path, isDirectory: &folder) else { return 0 }
-        if !folder.boolValue { return ((try? fm.attributesOfItem(atPath: url.path))?[.size] as? Int64) ?? 0 }
-        var sum: Int64 = 0
-        for case let f as URL in fm.enumerator(at: url, includingPropertiesForKeys: [.fileSizeKey]) ?? .init() {
-            sum += Int64((try? f.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
-        }
-        return sum
+        ((try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? Int64) ?? 0
     }
 }

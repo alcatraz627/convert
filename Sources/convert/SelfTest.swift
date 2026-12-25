@@ -1,4 +1,5 @@
 import AppKit
+import ClaudeMacKit
 import Foundation
 
 /// `Convert --self-test`: the app's rules, and the app's own path through the
@@ -167,6 +168,8 @@ enum SelfTest {
         check("never over the original: a free name", again == folder.appendingPathComponent("ids é 2.csv").path, again)
         check("20-digit ids and leading zeros come back unchanged", read(URL(fileURLWithPath: again)) == table, read(URL(fileURLWithPath: again)))
         check("the original is untouched", read(source) == table)
+        check("the result's own size is read, not the source's", there.items[0].state != back.items[0].state
+              && result(back.items[0])?.written?.bytes == Int64(read(URL(fileURLWithPath: again)).utf8.count))
     }
 
     private static func refusals(_ catalog: Catalog, _ root: URL) {
@@ -216,23 +219,40 @@ enum SelfTest {
         if case .failed(let why) = s.items[1].state { check("and says why", why.code == "no_file", why.code) } else { check("and says why", false) }
     }
 
+    /// Stop means stop: nothing is left, then or later.
     private static func stopping(_ catalog: Catalog, _ root: URL) {
         let folder = root.appendingPathComponent("stop")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let big = folder.appendingPathComponent("big.csv")
-        write(big, "id,v\n" + (0..<500_000).map { "00\($0),\($0).5\n" }.joined())
-        let s = store(catalog)
-        s.add([big])
-        pick(s, "json")
-        s.convert()
+        let table = folder.appendingPathComponent("big.csv")
+        write(table, "id,v\n" + (0..<500_000).map { "00\($0),\($0).5\n" }.joined())
+        stop(catalog, table, to: "xlsx", after: 1.5)
+
+        let films = root.appendingPathComponent("film")
+        try? FileManager.default.createDirectory(at: films, withIntermediateDirectories: true)
+        let film = films.appendingPathComponent("long.mp4")
+        let made = KitCommand.run("/opt/homebrew/bin/ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30:duration=60",
+                                                               "-c:v", "libx264", "-preset", "ultrafast", film.path], limit: 120)
+        check("a long film is made for the test", made.ok, made.complaint)
+        stop(catalog, film, to: "webm", after: 3)
+    }
+
+    private static func stop(_ catalog: Catalog, _ file: URL, to: String, after: TimeInterval) {
+        let folder = file.deletingLastPathComponent(), name = "stop \(file.pathExtension) to \(to)"
         func listed() -> [String] { ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).sorted() }
-        wait(60) { listed().count > 1 || !s.running }
-        let midway = s.running && listed().count > 1
+        let s = store(catalog)
+        s.add([file])
+        pick(s, to)
+        s.convert()
+        wait(after) { !s.running }
+        let midway = s.running
         s.stop()
         wait(30) { !s.running }
-        check("stopped part way", midway && s.items[0].state == .stopped, "\(midway) \(s.items[0].state)")
-        wait(5) { listed() == ["big.csv"] }
-        check("stopping leaves nothing half done", listed() == ["big.csv"], "\(listed())")
+        check("\(name): stopped part way", midway && s.items[0].state == .stopped, "\(midway) \(s.items[0].state)")
+        // Long enough for work that carried on to show itself.
+        wait(8) { false }
+        check("\(name): nothing is left, then or later", listed() == [file.lastPathComponent], "\(listed())")
+        let running = KitCommand.run("/usr/bin/pgrep", ["-f", folder.path], limit: 10)
+        check("\(name): nothing is still working on it", running.status == 1, running.text)
     }
 
     private static func pasting(_ catalog: Catalog, _ root: URL) {
