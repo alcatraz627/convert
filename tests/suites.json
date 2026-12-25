@@ -27,8 +27,8 @@
   {
    "name": "stop reaches the command",
    "file": "Sources/convert/Engine/Tools.swift",
-   "find": "posix_spawnattr_setsigmask(&attr, &none)",
-   "replace": "_ = none",
+   "find": "| POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF",
+   "replace": "",
    "suite": "self-test"
   },
   {

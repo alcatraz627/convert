@@ -28,6 +28,7 @@ enum SelfTest {
         manyFiles(found.catalog, folder)
         stopping(found.catalog, folder)
         pasting(found.catalog, folder)
+        remembered(found.catalog, folder)
         headless(folder)
         broken(folder)
 
@@ -250,6 +251,34 @@ enum SelfTest {
         pick(s, "png")
         convert(s)
         check("and converts like any file", result(s.items[0]) != nil, "\(s.items.map(\.state))")
+    }
+
+    /// The pick made last time is made again, so a repeat is one press.
+    private static func remembered(_ catalog: Catalog, _ root: URL) {
+        let folder = root.appendingPathComponent("remembered")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let a = folder.appendingPathComponent("a.csv"), b = folder.appendingPathComponent("b.csv")
+        write(a, "n\n1\n")
+        write(b, "n\n2\n")
+        let suite = "dev.convert.selftest.\(getpid())"
+        guard let defaults = UserDefaults(suiteName: suite) else { return check("a settings store of its own", false) }
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let first = Store(defaults: defaults)
+        first.take(catalog)
+        first.add([a])
+        pick(first, "json")
+        let second = Store(defaults: defaults)
+        second.take(catalog)
+        second.add([b])
+        wait { !second.checking }
+        check("last time's pick is ready on a new file", second.offer(for: second.groups[0])?.pair.to == "json" && second.convertible.count == 1)
+
+        let board = NSPasteboard(name: .init("dev.convert.selftest.files"))
+        defer { board.releaseGlobally() }
+        board.clearContents()
+        board.writeObjects([a as NSURL])
+        second.paste(board, into: folder)
+        check("a copied file is pasted as itself", second.items.count == 2 && second.items[1].url.lastPathComponent == "a.csv")
     }
 
     private static func headless(_ root: URL) {

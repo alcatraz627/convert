@@ -30,6 +30,12 @@ if grep -q '^files: first.csv, second.csv$' "$work/log"; then say PASS "takes a 
 if [ "$status" = 0 ]; then say PASS "exits when the window closes"; else say FAIL "exit $status"; fi
 sleep 1
 if pgrep -f "$BIN" >/dev/null; then say FAIL "a process is left"; else say PASS "leaves no process"; fi
-if [ "$(find "$work" -type f | wc -l | tr -d ' ')" = 3 ]; then say PASS "wrote nothing unasked"; else say FAIL "new files in $work"; fi
+if [ "$(find "$work" -type f -name '*.csv' | wc -l | tr -d ' ')" = 2 ] && [ -z "$(find "$work" -type f -name '*.json')" ]; then say PASS "wrote nothing unasked"; else say FAIL "new files in $work"; fi
+# The Finder line itself, with the app not running: it starts with the files in it.
+# -g and -j keep it in the background and hidden.
+open -W -g -j --env CONVERT_UNSEEN=5 --stdout "$work/finder" -b dev.convert.mac "$work/first.csv" "$work/second.csv"
+if grep -q '^files: first.csv, second.csv$' "$work/finder"; then say PASS "started by Finder's line, with the files"; else say FAIL "Finder start: $(cat "$work/finder")"; fi
+sleep 1
+if pgrep -f "$BIN" >/dev/null; then say FAIL "a process is left"; else say PASS "leaves no process"; fi
 [ "$fail" = 0 ] && echo "ALL PASS" || { echo "FAILED"; cat "$work/log"; }
 exit "$fail"

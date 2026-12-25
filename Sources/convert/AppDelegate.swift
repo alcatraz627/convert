@@ -36,7 +36,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 print("files: \(self.store.items.map(\.name).joined(separator: ", "))")
                 print("state: \(self.store.stateLine)")
                 print("closing")
-                self.window?.performClose(nil)
+                // Started by Finder's line a prohibited app counts as hidden, and a hidden window
+                // ignores its close button. This shows nothing: the window stays under the desktop.
+                NSApp.unhideWithoutActivation()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.window?.performClose(nil) }
             }
         }
     }
