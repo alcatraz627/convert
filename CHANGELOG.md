@@ -20,6 +20,10 @@ The window is built again around the file. Needs zconvert, zdoconvert and zmedia
 
 ### Fixed
 - A workbook with several sheets gave only the first one, and did not say so.
+- A name that is taken is shown as the one the file will really get, before saving.
+- Picking a kind for the rest of a pile keeps what was already saved.
+- A file that cannot be read says why at once, before anything is picked.
+- Move to Trash is off for a file that was changed since it was saved.
 
 ## 0.1.0 (2026-12-25)
 
