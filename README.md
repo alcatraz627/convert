@@ -11,7 +11,7 @@
 Turns a file into another kind, and shows the result before it is saved: tables, documents, pictures, sound, video. Drop a file, pick what it becomes, look at it, save it. Three commands do every conversion (`zconvert`, `zdoconvert`, `zmedia`); the app asks them what is possible.
 
 <p align="center">
-  <img src="assets/screenshots/table.png" alt="A workbook as CSV, with the cells that change marked" width="640">
+  <img src="assets/screenshots/table.png" alt="A table as Excel, with the numbers that change marked" width="640">
 </p>
 <p align="center">
   <img src="assets/screenshots/photo.png" alt="A photo made to fit under 500 KB" width="316">

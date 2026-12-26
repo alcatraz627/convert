@@ -233,34 +233,47 @@ public struct KitWell: ViewModifier {
 
 /// One line of text in a well, with something before it and something after it.
 public struct KitField<Before: View, After: View>: View {
-    let hint: String, right: Bool, height: CGFloat, before: Before, after: After, send: () -> Void
+    let hint: String, right: Bool, height: CGFloat, joined: Bool, before: Before, after: After, send: () -> Void
     @Binding var text: String
     @FocusState private var focused: Bool
+    @State private var cut = false
     let typing: (Bool) -> Void
-    public init(_ hint: String, text: Binding<String>, right: Bool = false, height: CGFloat = 30, typing: @escaping (Bool) -> Void = { _ in }, send: @escaping () -> Void = {},
+    /// `joined` keeps what comes after right behind the words, as a file's ending stands to its name.
+    public init(_ hint: String, text: Binding<String>, right: Bool = false, height: CGFloat = 30, joined: Bool = false, typing: @escaping (Bool) -> Void = { _ in }, send: @escaping () -> Void = {},
                 @ViewBuilder before: () -> Before, @ViewBuilder after: () -> After) {
-        (self.hint, self.right, self.height, self.typing, self.send, self.before, self.after) = (hint, right, height, typing, send, before(), after())
+        (self.hint, self.right, self.height, self.joined, self.typing, self.send, self.before, self.after) = (hint, right, height, joined, typing, send, before(), after())
         _text = text
     }
     public var body: some View {
-        HStack(spacing: P.s(6)) {
+        HStack(spacing: joined ? 0 : P.s(6)) {
             before
-            TextField(hint, text: $text)
-                .textFieldStyle(.plain).font(P.font(13)).foregroundStyle(P.ink)
-                .multilineTextAlignment(right ? .trailing : .leading)
-                .focused($focused).onSubmit(send)
-            after
+            if joined {
+                // As wide as its words, and never so wide that the ending is pushed out.
+                // A field with the keyboard is drawn a little wider than it is, so a name cut short stands further off.
+                let shown = text.isEmpty ? hint : text, whole = (shown as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: P.t(13))]).width
+                Text(shown).font(P.font(13)).lineLimit(1)
+                    .background(GeometryReader { space in Color.clear.onChange(of: space.size.width < whole - 1, initial: true) { cut = $1 } })
+                    .padding(.trailing, cut ? 0 : 3).opacity(0).overlay(alignment: .leading) { field }
+                after.padding(.leading, cut ? 5 : 0).offset(x: cut ? 0 : -2)
+                Spacer(minLength: 0)
+            } else { field; after }
         }
-        .padding(.horizontal, P.s(9))
+        .padding(.horizontal, P.s(10))
         .modifier(KitWell(lit: focused, height: height))
         .contentShape(Rectangle())
         .onTapGesture { focused = true }
         .onChange(of: focused) { _, on in typing(on) }
     }
+    private var field: some View {
+        TextField(hint, text: $text)
+            .textFieldStyle(.plain).font(P.font(13)).foregroundStyle(P.ink)
+            .multilineTextAlignment(right ? .trailing : .leading)
+            .focused($focused).onSubmit(send)
+    }
 }
 public extension KitField where Before == EmptyView {
-    init(_ hint: String, text: Binding<String>, right: Bool = false, height: CGFloat = 30, typing: @escaping (Bool) -> Void = { _ in }, send: @escaping () -> Void = {}, @ViewBuilder after: () -> After) {
-        self.init(hint, text: text, right: right, height: height, typing: typing, send: send, before: { EmptyView() }, after: after)
+    init(_ hint: String, text: Binding<String>, right: Bool = false, height: CGFloat = 30, joined: Bool = false, typing: @escaping (Bool) -> Void = { _ in }, send: @escaping () -> Void = {}, @ViewBuilder after: () -> After) {
+        self.init(hint, text: text, right: right, height: height, joined: joined, typing: typing, send: send, before: { EmptyView() }, after: after)
     }
 }
 

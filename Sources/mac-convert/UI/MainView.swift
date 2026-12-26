@@ -272,7 +272,8 @@ private struct FileLine: View {
     let item: Item
     @State private var over = false
     var body: some View {
-        let on = store.selected == item.id
+        // Over the results no one file is on show.
+        let on = store.selected == item.id && !(store.finished && !store.browsing)
         let removes = over && !store.saving && !store.finished && item.saved.isEmpty
         Button { store.select(item.id) } label: { face(on, removes) }
             .buttonStyle(.plain)
@@ -431,14 +432,13 @@ private struct Foot: View {
         if store.many { Text("Save in").font(Paint.font(13)).foregroundStyle(Paint.ink2) }
         else if let item = store.item {
             let to = store.offer(item)?.pair.to, n = item.made?.files.count ?? 1
-            KitField("Name", text: $store.name, height: 32, typing: { on in
+            KitField("Name", text: $store.name, height: 32, joined: true, typing: { on in
                 // A first click is to write another name, as in Finder. After the click has put its own mark in the text.
                 if on { DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { NSApp.windows.lazy.compactMap { $0.firstResponder as? NSTextView }.first(where: \.isFieldEditor)?.selectAll(nil) } }
             }, send: store.save) {
                 if let to { Text(n > 1 ? "\(n) .\(to) files" : "." + store.ending(item, to)).font(Paint.font(13)).foregroundStyle(Paint.ink3).fixedSize() }
             }
-            .frame(width: 240.pt)
-            Text("in").font(Paint.font(13)).foregroundStyle(Paint.ink2)
+            .frame(width: 250.pt)
         }
         PlacePicker(store: store, actions: actions)
         if let taken = store.takenName { KitChip("As \(taken)", tint: Paint.slate).help("The name is taken there") }

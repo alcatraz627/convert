@@ -40,14 +40,15 @@ struct SidePanel: View {
     // MARK: What it becomes
 
     private func targets(_ item: Item) -> some View {
-        let list = store.targets(item.family), n = store.items(item.family).filter { !store.cannot($0) }.count
+        // A few get a line each; many go two to a line.
+        let list = store.targets(item.family), few = list.count < 5, n = store.items(item.family).filter { !store.cannot($0) }.count
         return section("Turn \(n > 1 ? item.family.words(n) : "it") into") {
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8.pt), GridItem(.flexible())], spacing: 8.pt) {
+            LazyVGrid(columns: few ? [GridItem(.flexible())] : [GridItem(.flexible(), spacing: 8.pt), GridItem(.flexible())], spacing: 8.pt) {
                 ForEach(Array(list.enumerated()), id: \.element) { i, to in
                     let on = store.choices[item.family]?.to == to
                     let same = store.items(item.family).allSatisfy { store.catalog.format($0.url) == to }
                     let silent = item.family == .video && Formats.symbol(to) == "waveform"
-                    Pick(id: to, key: i < 9 ? i + 1 : nil, on: on, name: Names.format(to),
+                    Pick(id: to, key: i < 9 ? i + 1 : nil, on: on, wide: few, name: Names.format(to),
                          under: on ? item.made.map { Sizes.words($0.bytes) } : store.lastPick(item.family) == to ? "Last time" : same ? "Smaller" : silent ? "Sound only" : item.family == .picture && to == "gif" ? "256 colours" : Formats.purpose(to)) {
                         store.pick(item.family, to)
                     }
@@ -59,22 +60,22 @@ struct SidePanel: View {
 
     /// One format to press, with the key that does the same while the pointer is on it.
     private struct Pick: View {
-        let id: String, key: Int?, on: Bool, name: String, under: String?, act: () -> Void
+        let id: String, key: Int?, on: Bool, wide: Bool, name: String, under: String?, act: () -> Void
         @State private var over = false
         @Environment(\.isEnabled) private var enabled
         var body: some View {
             let shape = RoundedRectangle(cornerRadius: 9.pt, style: .continuous)
             Button(action: act) {
-                HStack(spacing: 8.pt) {
-                    FormatMark(id: id, tall: 28)
-                    VStack(alignment: .leading, spacing: 1.pt) {
-                        Text(name).font(Paint.font(13, .semibold)).foregroundStyle(Paint.ink)
-                        if let under { Text(under).font(Paint.font(11.5)).foregroundStyle(on ? Paint.app : Paint.ink3).monospacedDigit() }
+                HStack(spacing: (wide ? 12 : 8).pt) {
+                    FormatMark(id: id, tall: wide ? 36 : 28)
+                    VStack(alignment: .leading, spacing: (wide ? 2 : 1).pt) {
+                        Text(name).font(Paint.font(wide ? 14 : 13, .semibold)).foregroundStyle(Paint.ink)
+                        if let under { Text(under).font(Paint.font(wide ? 12 : 11.5)).foregroundStyle(on ? Paint.app : Paint.ink3).monospacedDigit() }
                     }
                     .lineLimit(1)
                     Spacer(minLength: 0)
                 }
-                .padding(.horizontal, 9.pt).frame(height: 48.pt)
+                .padding(.horizontal, (wide ? 11 : 9).pt).frame(height: (wide ? 56 : 48).pt)
                 .background(shape.fill(Paint.raised))
                 .overlay(shape.fill(on ? Paint.app.opacity(0.12) : over ? Paint.hover : .clear))
                 .overlay(shape.strokeBorder(on ? Paint.app : Paint.line, lineWidth: on ? 1.5 : 1))

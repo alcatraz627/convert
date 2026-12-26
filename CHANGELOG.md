@@ -2,7 +2,14 @@
 
 ## Unreleased
 
+### Added
+- Text opens as a page: headings, lists, tasks, tables and coloured code. Source shows the file itself, with colours and line numbers.
+- A Word file is shown on its sheet at reading size, with its own styles. One with pictures is shown by Quick Look.
+- Each format has its own mark, colour and a word on what it is for.
+
 ### Changed
+- The whole look: type, colours, fields and buttons, on parts shared with mac-reclaim.
+- Settings takes the place of the window instead of opening another.
 - The app is called mac-convert, everywhere. It was Convert.
 
 ## 0.2.0 (2026-12-26)
