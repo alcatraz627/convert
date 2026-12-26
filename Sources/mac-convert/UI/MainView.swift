@@ -91,7 +91,7 @@ private struct Start: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 16.pt, style: .continuous)
-        HStack(alignment: .top, spacing: 16.pt) {
+        HStack(alignment: .top, spacing: 24.pt) {
             VStack(spacing: 22.pt) {
                 Fan(open: over)
                 VStack(spacing: 6.pt) {
@@ -109,9 +109,10 @@ private struct Start: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(shape.fill(Paint.ground)).background(shape.fill(Paint.app.opacity(over ? 0.10 : 0)))
             .overlay(shape.strokeBorder(over ? Paint.app : Paint.ink3.opacity(0.42), style: StrokeStyle(lineWidth: 1.5, dash: [6, 5])))
-            if !store.recent.isEmpty { recent.frame(width: 380.pt) }
+            if !store.recent.isEmpty { recent.frame(width: 372.pt) }
         }
-        .padding(16.pt)
+        .frame(maxWidth: 1080.pt, maxHeight: 560.pt)
+        .padding(20.pt)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(KitMotion.move, value: over)
     }
@@ -169,14 +170,14 @@ struct Fan: View {
     let open: Bool
     var body: some View {
         ZStack {
-            page("xlsx").rotationEffect(.degrees(open ? -20 : -12)).offset(x: (open ? -80 : -56).pt, y: 10.pt)
-            page("png").rotationEffect(.degrees(open ? 20 : 12)).offset(x: (open ? 80 : 56).pt, y: 10.pt)
+            page("xlsx").rotationEffect(.degrees(open ? -16 : -10)).offset(x: (open ? -98 : -78).pt, y: 11.pt)
+            page("png").rotationEffect(.degrees(open ? 16 : 10)).offset(x: (open ? 98 : 78).pt, y: 11.pt)
             page("pdf").offset(y: (open ? -12 : -2).pt)
         }
         .frame(height: 122.pt)
         .accessibilityHidden(true)
     }
-    private func page(_ id: String) -> some View { FormatMark(id: id, tall: 104).shadow(color: .black.opacity(0.20), radius: 9.pt, y: 4.pt) }
+    private func page(_ id: String) -> some View { FormatMark(id: id, tall: 104).shadow(color: Paint.both(0x000000, 0x000000, 0.10, 0.28), radius: 6.pt, y: 4.pt) }
 }
 
 /// No command answered: what is wrong and the line that fixes it.
@@ -430,14 +431,14 @@ private struct Foot: View {
         if store.many { Text("Save in").font(Paint.font(13)).foregroundStyle(Paint.ink2) }
         else if let item = store.item {
             let to = store.offer(item)?.pair.to, n = item.made?.files.count ?? 1
-            KitField("Name", text: $store.name, typing: { on in
+            KitField("Name", text: $store.name, height: 32, typing: { on in
                 // A first click is to write another name, as in Finder. After the click has put its own mark in the text.
                 if on { DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { NSApp.windows.lazy.compactMap { $0.firstResponder as? NSTextView }.first(where: \.isFieldEditor)?.selectAll(nil) } }
             }, send: store.save) {
                 if let to { Text(n > 1 ? "\(n) .\(to) files" : "." + store.ending(item, to)).font(Paint.font(13)).foregroundStyle(Paint.ink3).fixedSize() }
             }
-            .frame(width: 290.pt)
-            Text("in").font(Paint.font(13)).foregroundStyle(Paint.ink3)
+            .frame(width: 240.pt)
+            Text("in").font(Paint.font(13)).foregroundStyle(Paint.ink2)
         }
         PlacePicker(store: store, actions: actions)
         if let taken = store.takenName { KitChip("As \(taken)", tint: Paint.slate).help("The name is taken there") }
@@ -491,7 +492,7 @@ private struct PlacePicker: View {
     @ObservedObject var store: Store
     let actions: Actions
     var body: some View {
-        KitPop(store.many && store.place == .beside ? "Beside the originals" : store.place.words, symbol: "folder") {
+        KitPop(store.many && store.place == .beside ? "Beside the originals" : store.place.words, symbol: "folder", height: 32) {
             ForEach(places, id: \.self) { place in
                 Button { store.place = place } label: { if place == store.place { Label(place.words, systemImage: "checkmark") } else { Text(place.words) } }
             }

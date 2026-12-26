@@ -73,7 +73,7 @@ struct Stage: View {
                 HStack(spacing: 11.pt) {
                     FormatMark(id: id, tall: 40, empty: id.isEmpty)
                     if !small { VStack(alignment: .leading, spacing: 3.pt) {
-                        Text(name).font(Paint.font(14, .semibold)).foregroundStyle(id.isEmpty ? Paint.ink3 : Paint.ink).lineLimit(1).truncationMode(.middle)
+                        Text(name).font(Paint.font(14, id.isEmpty ? .medium : .semibold)).foregroundStyle(id.isEmpty ? Paint.ink2 : Paint.ink).lineLimit(1).truncationMode(.middle)
                         if !facts.isEmpty || chip != nil {
                             let said = Text(facts).font(Paint.font(12)).foregroundStyle(Paint.ink2).monospacedDigit().lineLimit(1)
                             ViewThatFits(in: .horizontal) {
@@ -87,10 +87,10 @@ struct Stage: View {
                 }
                 .padding(.horizontal, 10.pt).frame(maxWidth: small ? nil : .infinity).frame(height: 58.pt)
                 .background(shape.fill(on ? Paint.raised : over && act != nil ? Paint.hover : .clear).shadow(color: .black.opacity(on ? 0.10 : 0), radius: 1.5, y: 1))
-                .overlay(shape.strokeBorder(on ? Paint.app.opacity(0.65) : .clear, lineWidth: 1.5))
+                .overlay(shape.strokeBorder(on ? Paint.app.opacity(0.65) : id.isEmpty ? Paint.edge : .clear, lineWidth: on ? 1.5 : 1))
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain).disabled(act == nil)
+            .buttonStyle(.plain).allowsHitTesting(act != nil)
             .onHover { over = $0 }
             .animation(KitMotion.fast, value: on).animation(KitMotion.fast, value: over)
             .help(small ? name : "").accessibilityLabel(name).accessibilityAddTraits(on ? .isSelected : [])
@@ -102,20 +102,26 @@ struct Stage: View {
         let busy: Bool, done: Bool
         @State private var far = false
         var body: some View {
-            HStack(spacing: 2.pt) {
-                ZStack(alignment: .leading) {
-                    Capsule().fill(done ? Paint.app.opacity(0.7) : Paint.track)
-                    if busy {
-                        Capsule().fill(Paint.app).frame(width: 14.pt).offset(x: far && !KitMotion.still ? 20.pt : 0)
-                            .onAppear { withAnimation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) { far = true } }
-                            .onDisappear { far = false }
-                    }
+            ZStack(alignment: .leading) {
+                Arrow().stroke(done ? Paint.app : Paint.ink3.opacity(0.55), style: StrokeStyle(lineWidth: 2.pt, lineCap: .round, lineJoin: .round))
+                if busy {
+                    Capsule().fill(Paint.app).frame(width: 12.pt, height: 2.pt).offset(x: far && !KitMotion.still ? 18.pt : 0)
+                        .onAppear { withAnimation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) { far = true } }
+                        .onDisappear { far = false }
                 }
-                .frame(width: 34.pt, height: 3.pt)
-                Image(systemName: "chevron.right").font(Paint.font(12, .bold)).foregroundStyle(done || busy ? Paint.app : Paint.ink3)
             }
+            .frame(width: 32.pt, height: 11.pt).padding(.horizontal, 5.pt)
             .animation(KitMotion.fast, value: done)
             .accessibilityHidden(true)
+        }
+    }
+
+    private struct Arrow: Shape {
+        func path(in r: CGRect) -> Path {
+            Path { p in
+                p.move(to: CGPoint(x: r.minX, y: r.midY)); p.addLine(to: CGPoint(x: r.maxX, y: r.midY))
+                p.move(to: CGPoint(x: r.maxX - r.height / 2, y: r.minY)); p.addLine(to: CGPoint(x: r.maxX, y: r.midY)); p.addLine(to: CGPoint(x: r.maxX - r.height / 2, y: r.maxY))
+            }
         }
     }
 
@@ -314,6 +320,7 @@ struct TableView: View {
     var body: some View {
         let head = after ? table.columns.after : table.columns.before, rows = after ? table.after : table.before
         let changed = Set(after ? table.changed.map { $0[0] * 10_000 + $0[1] } : [])
+        let marked = Set(after ? table.changed.map { $0[1] } + table.renamed : [])
         let shown = min(head.count, Self.widest)
         let widths = (0..<shown).map { c in width(c, head, rows) }, right = (0..<shown).map { c in number(c, rows) }
         GeometryReader { space in ScrollView([.horizontal, .vertical]) {
@@ -334,13 +341,14 @@ struct TableView: View {
                         ForEach(0..<shown, id: \.self) { c in
                             let hit = after && table.renamed.contains(c)
                             cell(head[c], widths[c], right[c], hit: hit, head: true)
+                                .overlay(alignment: .bottom) { if marked.contains(c) { Rectangle().fill(Theme.differs).frame(height: 2) } }
                                 .help(hit ? "Was \(table.columns.before.indices.contains(c) ? table.columns.before[c] : "")" : head[c])
                         }
                         if head.count > shown { Text("\(head.count - shown) more columns").foregroundStyle(Paint.ink3).font(Paint.font(12)).padding(.horizontal, 12.pt) }
                     }
-                    .frame(minHeight: 34.pt).frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(alignment: .bottom) { Rectangle().fill(Paint.line).frame(height: 1) }
                     .background(Paint.side)
-                    .overlay(alignment: .bottom) { Rectangle().fill(Paint.line).frame(height: 1) }
                 }
             }
             .frame(minWidth: space.size.width, minHeight: space.size.height, alignment: .topLeading)
@@ -366,12 +374,7 @@ struct TableView: View {
     private func cell(_ text: String, _ width: CGFloat, _ right: Bool, hit: Bool, head: Bool = false) -> some View {
         Text(text).font(Paint.font(head ? 12.5 : 13, head ? .semibold : .regular)).foregroundStyle(head ? Paint.ink2 : Paint.ink).monospacedDigit().lineLimit(1)
             .padding(.horizontal, 12.pt).frame(width: width, height: 32.pt, alignment: right ? .trailing : .leading)
-            .background(hit ? Theme.differs.opacity(0.17) : .clear)
-            .overlay(alignment: .topTrailing) { if hit { Corner().fill(Theme.differs).frame(width: 7.pt, height: 7.pt) } }
-    }
-    /// The mark of a cell that differs.
-    private struct Corner: Shape {
-        func path(in r: CGRect) -> Path { Path { $0.addLines([CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.maxX, y: r.maxY)]) } }
+            .background(hit ? Theme.differs.opacity(0.16) : .clear)
     }
     private func width(_ c: Int, _ head: [String], _ rows: [[String]]) -> CGFloat {
         let most = max(head[c].count, rows.lazy.map { $0.indices.contains(c) ? $0[c].count : 0 }.max() ?? 0)
@@ -398,7 +401,7 @@ private struct Look: View {
         else if type.conforms(to: .audio) { Sound(url: url) }
         else if type.conforms(to: .mpeg4Movie) || type.conforms(to: .quickTimeMovie) { Film(url: url).background(.black) }
         else if type.conforms(to: .html) || ["md", "markdown", "txt"].contains(ending) { Reader(url: url) }
-        else if ending == "docx" { QuickLook(url: url) }
+        else if ending == "docx" { WordPage(url: url) }
         else { Plain(symbol: Formats.symbol(ending), words: "\(Names.format(ending)) is not shown here", url: url, actions: actions) }
     }
 }
@@ -540,6 +543,77 @@ private struct Pages: NSViewRepresentable {
         return v
     }
     func updateNSView(_ v: PDFView, context: Context) {}
+}
+
+/// A Word file on its sheet, as wide as the space and as long as its words. One with pictures is
+/// shown by Quick Look: smaller, but whole.
+private struct WordPage: View {
+    let url: URL
+    @State private var words: NSAttributedString?
+    @State private var plain = true
+    var body: some View {
+        Group {
+            if !plain { QuickLook(url: url) }
+            else if let words { Paper(words: words) }
+            else { ProgressView().controlSize(.small) }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity).background(Paint.well)
+        .task {
+            let url = url
+            let got = await Task.detached(priority: .userInitiated) { Page(words: WordFile.read(url)) }.value
+            if let read = got.words { words = read } else { plain = false }
+        }
+    }
+}
+
+/// Read once away from the screen and never changed after.
+private struct Page: @unchecked Sendable { let words: NSAttributedString? }
+
+/// A white sheet of letter width, enlarged to fill the space it has.
+private struct Paper: NSViewRepresentable {
+    let words: NSAttributedString
+    static let wide: CGFloat = 612, margin: CGFloat = 64
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scroll = Fitted(), sheet = NSTextView(frame: NSRect(x: 0, y: 0, width: Self.wide, height: 792))
+        sheet.appearance = NSAppearance(named: .aqua)    // paper is white in the dark too
+        (sheet.isEditable, sheet.isSelectable, sheet.isVerticallyResizable, sheet.isHorizontallyResizable) = (false, true, true, false)
+        sheet.minSize = NSSize(width: Self.wide, height: 792)
+        sheet.maxSize = NSSize(width: Self.wide, height: .greatestFiniteMagnitude)
+        (sheet.drawsBackground, sheet.backgroundColor) = (true, .white)
+        sheet.textContainerInset = NSSize(width: Self.margin, height: 56)
+        sheet.textContainer?.lineFragmentPadding = 0
+        sheet.textStorage?.setAttributedString(words)
+        sheet.usesFindBar = true
+        sheet.sizeToFit()
+        let table = Table()
+        table.addSubview(sheet)
+        table.sheet = sheet
+        (scroll.drawsBackground, scroll.hasVerticalScroller, scroll.autohidesScrollers, scroll.allowsMagnification) = (false, true, true, true)
+        scroll.documentView = table
+        return scroll
+    }
+    func updateNSView(_ v: NSScrollView, context: Context) {}
+
+    /// What the sheet lies on, with room round it.
+    private final class Table: NSView {
+        weak var sheet: NSTextView?
+        override var isFlipped: Bool { true }
+    }
+    private final class Fitted: NSScrollView {
+        private var last: CGFloat = 0
+        override func layout() {
+            super.layout()
+            guard let table = documentView as? Table, let sheet = table.sheet, bounds.width != last, bounds.width > 80 else { return }
+            last = bounds.width
+            let near = min(max((bounds.width - 44) / Paper.wide, 0.7), 1.5), gap: CGFloat = 20 / near
+            magnification = near
+            let across = bounds.width / near
+            table.frame = NSRect(x: 0, y: 0, width: across, height: max(sheet.frame.height + 2 * gap, bounds.height / near))
+            sheet.setFrameOrigin(NSPoint(x: ((across - Paper.wide) / 2).rounded(), y: gap))
+            table.scroll(.zero)
+        }
+    }
 }
 
 private struct QuickLook: NSViewRepresentable {

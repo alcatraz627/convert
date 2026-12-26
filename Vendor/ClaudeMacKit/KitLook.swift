@@ -28,8 +28,11 @@ public enum KitPaint {
     public static let side = both(0xF3F5F8, 0x15171B)
     public static let ground = both(0xFFFFFF, 0x1B1D22)
     public static let raised = both(0xFFFFFF, 0x25282F)
-    /// Where something is typed or a value is held.
+    /// What lies behind a picture, a block of code or a command.
     public static let well = both(0xEDF0F5, 0x101216)
+    /// Where something is typed or picked, and the edge of it.
+    public static let field = both(0xFFFFFF, 0x292C33)
+    public static let edge = both(0x1B2436, 0xDCE6FF, 0.20, 0.16)
     /// The lit one of a few.
     public static let lit = both(0xFFFFFF, 0x474D59)
     public static let line = both(0x1B2436, 0xDCE6FF, 0.11, 0.10)
@@ -38,6 +41,8 @@ public enum KitPaint {
 
     // Words: what matters, what explains, what is rarely read.
     public static let ink = both(0x171A21, 0xEEF1F6)
+    /// A page of words: softer than a title, or it glares in the dark.
+    public static let read = both(0x232832, 0xCDD2DB)
     public static let ink2 = both(0x4A5160, 0xB4BAC6)
     public static let ink3 = both(0x666E7D, 0x8D94A2)
 
@@ -212,7 +217,7 @@ public struct KitSegments<Value: Equatable>: View {
 
 // MARK: Fields
 
-/// The ground of anything that holds a value: a filled well, a soft shade at its top, a ring while it has the keyboard.
+/// The ground of anything that holds a value, typed or picked: one flat fill, one edge, and a ring while it has the keyboard.
 public struct KitWell: ViewModifier {
     let lit: Bool, height: CGFloat
     public init(lit: Bool, height: CGFloat = 30) { (self.lit, self.height) = (lit, height) }
@@ -220,10 +225,7 @@ public struct KitWell: ViewModifier {
         let shape = P.shape(7)
         content
             .frame(height: P.s(height))
-            .background {
-                shape.fill(P.well.shadow(.inner(color: .black.opacity(0.16), radius: 1.5, y: 1)))
-                    .overlay(shape.strokeBorder(P.line, lineWidth: 0.5))
-            }
+            .background { shape.fill(P.field).overlay(shape.strokeBorder(P.edge, lineWidth: 1)) }
             .overlay { shape.strokeBorder(P.app, lineWidth: 2).opacity(lit ? 1 : 0) }
             .animation(KitMotion.fast, value: lit)
     }
@@ -231,13 +233,13 @@ public struct KitWell: ViewModifier {
 
 /// One line of text in a well, with something before it and something after it.
 public struct KitField<Before: View, After: View>: View {
-    let hint: String, right: Bool, before: Before, after: After, send: () -> Void
+    let hint: String, right: Bool, height: CGFloat, before: Before, after: After, send: () -> Void
     @Binding var text: String
     @FocusState private var focused: Bool
     let typing: (Bool) -> Void
-    public init(_ hint: String, text: Binding<String>, right: Bool = false, typing: @escaping (Bool) -> Void = { _ in }, send: @escaping () -> Void = {},
+    public init(_ hint: String, text: Binding<String>, right: Bool = false, height: CGFloat = 30, typing: @escaping (Bool) -> Void = { _ in }, send: @escaping () -> Void = {},
                 @ViewBuilder before: () -> Before, @ViewBuilder after: () -> After) {
-        (self.hint, self.right, self.typing, self.send, self.before, self.after) = (hint, right, typing, send, before(), after())
+        (self.hint, self.right, self.height, self.typing, self.send, self.before, self.after) = (hint, right, height, typing, send, before(), after())
         _text = text
     }
     public var body: some View {
@@ -250,25 +252,25 @@ public struct KitField<Before: View, After: View>: View {
             after
         }
         .padding(.horizontal, P.s(9))
-        .modifier(KitWell(lit: focused))
+        .modifier(KitWell(lit: focused, height: height))
         .contentShape(Rectangle())
         .onTapGesture { focused = true }
         .onChange(of: focused) { _, on in typing(on) }
     }
 }
 public extension KitField where Before == EmptyView {
-    init(_ hint: String, text: Binding<String>, right: Bool = false, typing: @escaping (Bool) -> Void = { _ in }, send: @escaping () -> Void = {}, @ViewBuilder after: () -> After) {
-        self.init(hint, text: text, right: right, typing: typing, send: send, before: { EmptyView() }, after: after)
+    init(_ hint: String, text: Binding<String>, right: Bool = false, height: CGFloat = 30, typing: @escaping (Bool) -> Void = { _ in }, send: @escaping () -> Void = {}, @ViewBuilder after: () -> After) {
+        self.init(hint, text: text, right: right, height: height, typing: typing, send: send, before: { EmptyView() }, after: after)
     }
 }
 
 /// A button that opens a menu: what is chosen now, and two small arrows that say so.
 public struct KitPop<Items: View>: View {
-    let title: String, symbol: String?, tint: Color?, items: Items
+    let title: String, symbol: String?, tint: Color?, height: CGFloat, items: Items
     @State private var hot = false
     @Environment(\.isEnabled) private var enabled
-    public init(_ title: String, symbol: String? = nil, tint: Color? = nil, @ViewBuilder items: () -> Items) {
-        (self.title, self.symbol, self.tint, self.items) = (title, symbol, tint, items())
+    public init(_ title: String, symbol: String? = nil, tint: Color? = nil, height: CGFloat = 30, @ViewBuilder items: () -> Items) {
+        (self.title, self.symbol, self.tint, self.height, self.items) = (title, symbol, tint, height, items())
     }
     public var body: some View {
         // The menu's own button is laid clear over the drawing: macOS would draw it its own way.
@@ -277,11 +279,10 @@ public struct KitPop<Items: View>: View {
             Text(title).font(P.font(13)).foregroundStyle(P.ink).lineLimit(1).truncationMode(.middle)
             Image(systemName: "chevron.up.chevron.down").font(P.font(9, .semibold)).foregroundStyle(P.ink3)
         }
-        .padding(.leading, P.s(10)).padding(.trailing, P.s(8)).frame(height: P.s(30))
+        .padding(.leading, P.s(10)).padding(.trailing, P.s(8)).frame(height: P.s(height))
         .background {
             let shape = P.shape(7)
-            shape.fill(P.raised).overlay(shape.fill(hot ? P.hover : .clear)).overlay(shape.strokeBorder(P.line, lineWidth: 1))
-                .shadow(color: .black.opacity(0.10), radius: 1, y: 0.5)
+            shape.fill(P.field).overlay(shape.fill(hot ? P.hover : .clear)).overlay(shape.strokeBorder(P.edge, lineWidth: 1))
         }
         .opacity(enabled ? 1 : 0.5)
         .accessibilityHidden(true)
@@ -339,7 +340,7 @@ public struct KitRadio: View {
                 if let note { Text(note).font(P.font(12)).foregroundStyle(P.ink3) }
                 Spacer(minLength: 0)
             }
-            .frame(height: P.s(25)).contentShape(Rectangle())
+            .frame(height: P.s(28)).contentShape(Rectangle())
         }
         .buttonStyle(.plain).onHover { hot = $0 }
         .animation(KitMotion.fast, value: on)
@@ -359,7 +360,7 @@ public struct KitCheck: View {
                 Spacer(minLength: P.s(4))
                 if let note { Text(note).font(P.font(12)).foregroundStyle(P.ink3).monospacedDigit().fixedSize() }
             }
-            .frame(height: P.s(25)).contentShape(Rectangle())
+            .frame(height: P.s(28)).contentShape(Rectangle())
         }
         .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
     }
@@ -488,7 +489,7 @@ public struct KitCommandBox: View {
             }
             .padding(.vertical, -P.s(5)).padding(.trailing, -P.s(4))
         }
-        .font(P.font(11.5, mono: true)).lineSpacing(P.s(3))
+        .font(P.font(12, mono: true)).lineSpacing(P.s(3.5))
         .padding(.horizontal, P.s(10)).padding(.vertical, P.s(8))
         .background {
             let shape = P.shape(8)
@@ -535,6 +536,20 @@ public struct KitSetting<Control: View>: View {
             control
         }
         .padding(.horizontal, P.s(14)).padding(.vertical, P.s(9)).frame(minHeight: P.s(50))
+    }
+}
+
+/// A page of settings: one column in the middle, under the page's name and in line with it.
+public struct KitSheet<Inside: View>: View {
+    public static var width: CGFloat { 740 }
+    let inside: Inside
+    public init(@ViewBuilder _ inside: () -> Inside) { self.inside = inside() }
+    public var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: P.s(24)) { inside }
+                .padding(.horizontal, P.s(20)).padding(.top, P.s(16)).padding(.bottom, P.s(28))
+                .frame(maxWidth: P.s(Self.width), alignment: .topLeading).frame(maxWidth: .infinity)
+        }
     }
 }
 

@@ -52,10 +52,11 @@ struct FormatMark: View {
         ZStack {
             Sheet().fill(Paint.raised)
             Sheet().fill(LinearGradient(colors: [tint.opacity(0.10), tint.opacity(0.20)], startPoint: .top, endPoint: .bottom)).opacity(empty ? 0 : 1)
-            Sheet().stroke(tint.opacity(0.55), style: StrokeStyle(lineWidth: 1, dash: empty ? [3, 3] : []))
-            if !empty { Fold().fill(tint.opacity(0.45)) }
+            Sheet().stroke(tint.opacity(empty ? 0.8 : 0.55), lineWidth: 1)
+            Fold().fill(tint.opacity(empty ? 0.4 : 0.45))
             VStack(spacing: h * 0.05) {
-                if !empty {
+                if empty { Image(systemName: "questionmark").font(.system(size: h * 0.32, weight: .medium)).foregroundStyle(tint) }
+                else {
                     Image(systemName: Formats.symbol(id)).font(.system(size: h * (named ? 0.30 : 0.40), weight: .semibold)).foregroundStyle(tint)
                         .frame(height: h * (named ? 0.34 : 0.5))
                 }

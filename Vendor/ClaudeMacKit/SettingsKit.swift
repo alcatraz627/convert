@@ -308,6 +308,8 @@ public enum SettingsKit {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(pages.first { $0.id == chosen }?.title ?? "").font(.system(size: 18 * k, weight: .semibold))
                         .padding(.horizontal, 20 * k).padding(.top, 40)
+                        // Over a page in the middle, in line with it: see KitSheet.
+                        .frame(maxWidth: SettingsKit.paint == nil ? .infinity : KitPaint.s(KitSheet<EmptyView>.width), alignment: .leading).frame(maxWidth: .infinity)
                     content(chosen).id(chosen).transition(.opacity).finds(search)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -475,6 +477,7 @@ public enum SettingsKit {
                     machine
                 }
                 .padding(.horizontal, 20 * k).padding(.vertical, 12 * k)
+                .frame(maxWidth: SettingsKit.paint == nil ? .infinity : KitPaint.s(KitSheet<EmptyView>.width)).frame(maxWidth: .infinity)
             }
             .font(.system(size: 13 * k))
         }

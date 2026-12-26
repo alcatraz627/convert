@@ -199,12 +199,11 @@ private struct SizeLimit: View {
                 ForEach(usual, id: \.self) { n in KitRadio("Under \(Sizes.words(Int64(n)))", on: now == n) { store.set(family, "--max-bytes", String(n)) } }
                 HStack(spacing: 8.pt) {
                     KitRadio("Under", on: now.map { !usual.contains($0) } ?? false) { if own.isEmpty { own = "200" }; pass() }.fixedSize()
-                    KitField("200", text: $own, right: true, typing: { typing = $0 }, send: pass) { Text("KB").font(Paint.font(12)).foregroundStyle(Paint.ink3) }
-                        .frame(width: 96.pt)
+                    KitField("200", text: $own, right: true, height: 28, typing: { typing = $0 }, send: pass) { Text("KB").font(Paint.font(12)).foregroundStyle(Paint.ink3) }
+                        .frame(width: 80.pt)
                         .onChange(of: own) { _, text in let digits = text.filter(\.isNumber); if digits != text || digits.count > 7 { own = String(digits.prefix(7)) }; if typing { store.typed = pass } }
                         .accessibilityLabel("Under, in KB")
                 }
-                .padding(.top, 3.pt)
             }
             // Fitting a size takes a few seconds, so it waits for the typing to end.
             .task(id: own) { guard typing else { return }; try? await Task.sleep(for: .seconds(0.7)); if !Task.isCancelled { pass() } }
@@ -273,7 +272,7 @@ private struct TypedField: View {
     @State private var text = ""
 
     var body: some View {
-        KitField(setting.standard ?? "", text: $text, right: setting.type == "int", send: pass) { EmptyView() }
+        KitField(setting.standard ?? "", text: $text, right: setting.type == "int", height: 28, send: pass) { EmptyView() }
             .frame(width: 92.pt)
             .onAppear { text = start }
             .onChange(of: start) { _, s in text = s }

@@ -8,6 +8,18 @@ import Foundation
 enum SelfTest {
     private static var passed = 0, failed = 0
 
+    /// A Word file's named styles reach its page, which macOS's own reader leaves out.
+    private static func word() {
+        func xml(_ s: String) -> XMLDocument { WordFile.tree("<x xmlns:w=\"w\">\(s)</x>")! }
+        let styles = xml("<w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val=\"24\"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type=\"paragraph\" w:styleId=\"Big\"><w:rPr><w:sz w:val=\"40\"/><w:color w:val=\"FF0000\"/></w:rPr></w:style><w:style w:type=\"paragraph\" w:styleId=\"Head\"><w:basedOn w:val=\"Big\"/><w:rPr><w:b/></w:rPr></w:style>")
+        let document = xml("<w:p><w:pPr><w:pStyle w:val=\"Head\"/></w:pPr><w:r><w:t>Same</w:t></w:r></w:p><w:p><w:r><w:t>    </w:t></w:r><w:r><w:t>Same</w:t></w:r></w:p>")
+        let out = WordFile.dressed(NSAttributedString(string: "Same\n    Same"), document: document, styles: styles, theme: nil)
+        func font(_ at: Int) -> NSFont? { out.attribute(.font, at: at, effectiveRange: nil) as? NSFont }
+        check("a Word heading has its style's size and weight, and the one under that its colour",
+              font(0)?.pointSize == 20 && font(0)?.fontDescriptor.symbolicTraits.contains(.bold) == true && (out.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor)?.redComponent == 1)
+        check("the same word in plain text has neither, and its indent is dressed with it", font(9)?.pointSize == 12 && font(6)?.pointSize == 12 && font(9)?.fontDescriptor.symbolicTraits.contains(.bold) == false)
+    }
+
     private static func check(_ name: String, _ good: Bool, _ detail: @autoclosure () -> String = "") {
         if good { passed += 1 } else { failed += 1; print("FAIL \(name)  \(detail())") }
     }
@@ -62,6 +74,7 @@ enum SelfTest {
         guard let caps = try? JSONDecoder().decode(Capabilities.self, from: Data(json.utf8)) else { return check("a made-up answer is read", false) }
         let catalog = Catalog(tools: [caps])
         func targets(_ name: String) -> [String] { catalog.offers(for: URL(fileURLWithPath: "/x/" + name)).map(\.pair.to) }
+        word()
         check("a made-up pair is offered, in the command's order", targets("a.foo") == ["bar", "baz", "foo"], "\(targets("a.foo"))")
         check("through every ending the command gives, in any case", targets("a.FO") == ["bar", "baz", "foo"])
         check("and nothing for a kind it does not convert", targets("a.bar").isEmpty && targets("a.csv").isEmpty && targets("a").isEmpty)

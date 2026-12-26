@@ -118,7 +118,7 @@ enum Markdown {
 
 /// Which words of a source are what, for its colours.
 enum Syntax {
-    enum Part: Sendable { case comment, string, number, word, name, mark }
+    enum Part: Sendable { case comment, string, number, word, name, mark, quiet }
 
     /// Rules by language, the first to claim a stretch keeping it.
     private static func rules(_ language: String) -> [(Part, String)] {
@@ -128,7 +128,7 @@ enum Syntax {
         case "json", "jsonl": return [(.name, #""(?:\\.|[^"\\\n])*"(?=\s*:)"#), (.string, #""(?:\\.|[^"\\\n])*""#), (.word, #"\b(?:true|false|null)\b"#), (.number, number)]
         case "yaml", "yml", "toml": return [(.comment, #"(?m)(?:^|\s)#.*$"#), (.name, #"(?m)^\s*(?:- )?[\w.-]+(?=\s*[:=])"#), (.string, quoted), (.word, #"\b(?:true|false|null|yes|no)\b"#), (.number, number)]
         case "html", "xml", "svg": return [(.comment, #"(?s)<!--.*?-->"#), (.string, #""[^"<>]*"(?=[^<>]*>)"#), (.name, #"</?[A-Za-z][\w:-]*|/?>"#), (.word, #"\b[\w:-]+(?==")"#), (.mark, #"&#?\w+;"#)]
-        case "md", "markdown": return [(.string, #"(?s)```.*?```|`[^`\n]+`"#), (.name, #"(?m)^#{1,6} .*$"#), (.comment, #"(?m)^>.*$"#), (.word, #"\*\*[^*\n]+\*\*|__[^_\n]+__"#), (.number, #"\[[^\]\n]*\]\([^)\n]*\)"#), (.mark, #"(?m)^\s*(?:[-*+]|\d+\.) (?:\[[ xX]\] )?|^\|.*\|$|^-{3,}$"#)]
+        case "md", "markdown": return [(.string, #"(?s)```.*?```|`[^`\n]+`"#), (.name, #"(?m)^#{1,6} .*$"#), (.comment, #"(?m)^>.*$"#), (.word, #"\*\*[^*\n]+\*\*|__[^_\n]+__"#), (.number, #"\[[^\]\n]*\]\([^)\n]*\)"#), (.quiet, #"(?m)^\|?(?: *:?-{3,}:? *\|)+(?: *:?-{3,}:? *)?$|^-{3,}$|\|"#), (.mark, #"(?m)^\s*(?:[-*+]|\d+\.) (?:\[[ xX]\] )?"#)]
         case "": return []
         default:
             let hash = ["py", "python", "sh", "bash", "zsh", "shell", "ruby", "rb", "r", "perl", "make", "dockerfile"].contains(language), dash = ["sql", "lua", "haskell"].contains(language)
@@ -136,6 +136,12 @@ enum Syntax {
             return [(.comment, hash ? #"(?m)(?:^|(?<=\s))#.*$"# : dash ? #"(?m)--.*$"# : #"(?s)/\*.*?\*/|(?m)(?<!:)//.*$"#), (.string, quoted + "|`[^`]*`"),
                     (.word, (dash ? "(?i)" : "") + #"\b(?:"# + words + #")\b"#), (.name, #"\b[A-Za-z_]\w*(?=\()"#), (.number, number)]
         }
+    }
+
+    /// The signs in markdown that are not words: hashes, stars, and what holds a link together.
+    static func marks(_ text: String) -> [NSRange] {
+        guard let look = try? NSRegularExpression(pattern: #"(?m)^#{1,6}(?= )|\*{1,2}(?=\S)|(?<=\S)\*{1,2}|(?<=\])\([^)\n]*\)"#) else { return [] }
+        return look.matches(in: text, range: NSRange(location: 0, length: (text as NSString).length)).map(\.range)
     }
 
     static func parts(_ text: String, _ language: String) -> [(NSRange, Part)] {

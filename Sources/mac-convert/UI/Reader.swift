@@ -117,7 +117,7 @@ private struct BlockView: View {
     }
 
     private func prose(_ words: AttributedString) -> some View {
-        Text(Self.dressed(words, Self.size)).font(Paint.font(Self.size)).foregroundStyle(Paint.ink).lineSpacing(Paint.t(5.4)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+        Text(Self.dressed(words, Self.size)).font(Paint.font(Self.size)).foregroundStyle(Paint.read).lineSpacing(Paint.t(5.4)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
     }
 
     private func list(_ all: [Markdown.Entry]) -> some View {
@@ -212,7 +212,7 @@ private struct CodeBlock: View {
     }
     static func coloured(_ code: String, _ language: String) -> AttributedString {
         var out = AttributedString(code)
-        out.foregroundColor = Paint.ink
+        out.foregroundColor = Paint.read
         for (r, part) in Syntax.parts(code, language) { if let span = Range(r, in: out) { out[span].foregroundColor = part.colour } }
         return out
     }
@@ -227,6 +227,7 @@ extension Syntax.Part {
         case .word: return Paint.violet
         case .name: return Paint.blue
         case .mark: return Paint.rose
+        case .quiet: return Paint.ink3.opacity(0.75)
         }
     }
 }
@@ -247,7 +248,7 @@ private struct TableBlock: View {
     private func line(_ cells: [AttributedString], head: Bool) -> some View {
         GridRow {
             ForEach(cells.indices, id: \.self) { c in
-                Text(BlockView.dressed(cells[c], 13)).font(Paint.font(13, head ? .semibold : .regular)).foregroundStyle(Paint.ink).lineSpacing(Paint.t(3)).monospacedDigit().textSelection(.enabled)
+                Text(BlockView.dressed(cells[c], 13)).font(Paint.font(13, head ? .semibold : .regular)).foregroundStyle(head ? Paint.ink : Paint.read).lineSpacing(Paint.t(3)).monospacedDigit().textSelection(.enabled)
                     .multilineTextAlignment(right[c] ? .trailing : .leading)
                     .padding(.horizontal, 13.pt).padding(.vertical, 8.pt)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: right[c] ? .topTrailing : .topLeading)
@@ -271,13 +272,21 @@ struct SourceView: NSViewRepresentable {
         let v = NSTextView(frame: .zero, textContainer: box)
         (v.isEditable, v.isSelectable, v.isVerticallyResizable, v.autoresizingMask) = (false, true, true, [.width])
         v.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
-        v.textContainerInset = NSSize(width: 8.pt, height: 12.pt)
+        v.textContainerInset = NSSize(width: 12.pt, height: 16.pt)
         v.usesFindBar = true
         v.drawsBackground = false
         let line = NSMutableParagraphStyle()
-        line.lineSpacing = Paint.t(4)
-        let whole = NSMutableAttributedString(string: text, attributes: [.font: NSFont.monospacedSystemFont(ofSize: Paint.t(12.5), weight: .regular), .foregroundColor: NSColor(Paint.ink), .paragraphStyle: line])
-        for (r, part) in Syntax.parts(text, language) { whole.addAttribute(.foregroundColor, value: NSColor(part.colour), range: r) }
+        line.lineSpacing = Paint.t(6)
+        // A line that runs on is set in, so it is not read as a new one.
+        line.headIndent = 16.pt
+        let whole = NSMutableAttributedString(string: text, attributes: [.font: NSFont.monospacedSystemFont(ofSize: Paint.t(13.5), weight: .regular), .foregroundColor: NSColor(Paint.read), .paragraphStyle: line])
+        let marked = ["md", "markdown"].contains(language)
+        for (r, part) in Syntax.parts(text, language) {
+            whole.addAttribute(.foregroundColor, value: NSColor(marked && part == .word ? Paint.ink : part.colour), range: r)
+            // Markdown carries its weight in its own letters.
+            if marked, part == .name || part == .word { whole.addAttribute(.font, value: NSFont.monospacedSystemFont(ofSize: Paint.t(13.5), weight: .semibold), range: r) }
+        }
+        for r in marked ? Syntax.marks(text) : [] { whole.addAttribute(.foregroundColor, value: NSColor(Paint.ink3), range: r) }
         store.setAttributedString(whole)
         let scroll = NSScrollView()
         scroll.drawsBackground = false
@@ -307,7 +316,7 @@ private final class LineNumbers: NSRulerView {
         super.init(scrollView: scroll, orientation: .verticalRuler)
         clientView = v
         clipsToBounds = true
-        ruleThickness = (Paint.t(8) * CGFloat(max(String(all.count).count, 2)) + 22).rounded()
+        ruleThickness = (Paint.t(8) * CGFloat(max(String(all.count).count, 2)) + 24).rounded()
         scroll.contentView.postsBoundsChangedNotifications = true
         NotificationCenter.default.addObserver(self, selector: #selector(moved), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
     }
@@ -324,7 +333,7 @@ private final class LineNumbers: NSRulerView {
         while n < starts.count, starts[n] <= NSMaxRange(shown), starts[n] < (words.string as NSString).length {
             let y = layout.lineFragmentRect(forGlyphAt: layout.glyphIndexForCharacter(at: starts[n]), effectiveRange: nil).minY + top
             let label = "\(n + 1)" as NSString, size = label.size(withAttributes: look)
-            label.draw(at: NSPoint(x: ruleThickness - size.width - 8, y: y + Paint.t(1.5)), withAttributes: look)
+            label.draw(at: NSPoint(x: ruleThickness - size.width - 8, y: y + Paint.t(2.5)), withAttributes: look)
             n += 1
         }
     }
@@ -359,8 +368,8 @@ struct WebPage: NSViewRepresentable {
     /// The reader's own look, for a page that brings none.
     private static var style: String {
         """
-        :root{color-scheme:light dark;--ink:#171a21;--soft:#666e7d;--line:#1b24361c;--well:#edf0f5;--side:#f3f5f8;--ground:#fff;--link:#2563c9;--app:#0c7a72}
-        @media(prefers-color-scheme:dark){:root{--ink:#eef1f6;--soft:#8d94a2;--line:#dce6ff1a;--well:#101216;--side:#15171b;--ground:#1b1d22;--link:#76a9f9;--app:#4fc4b7}}
+        :root{color-scheme:light dark;--ink:#232832;--soft:#666e7d;--line:#1b24361c;--well:#edf0f5;--side:#f3f5f8;--ground:#fff;--link:#2563c9;--app:#0c7a72}
+        @media(prefers-color-scheme:dark){:root{--ink:#cdd2db;--soft:#8d94a2;--line:#dce6ff1a;--well:#101216;--side:#15171b;--ground:#1b1d22;--link:#76a9f9;--app:#4fc4b7}}
         body{font:\(Paint.t(14.5))px/1.6 -apple-system,sans-serif;color:var(--ink);background:var(--ground);max-width:\(Paint.t(660))px;margin:0 auto;padding:30px 36px 44px}
         h1{font-size:1.8em;letter-spacing:-.3px;line-height:1.25;margin:1.2em 0 .5em}h2{font-size:1.35em;line-height:1.3;margin:1.5em 0 .6em;padding-bottom:.35em;border-bottom:1px solid var(--line)}h3{font-size:1.14em;margin:1.4em 0 .4em}
         body>:first-child{margin-top:0}p,ul,ol,pre,table,blockquote{margin:0 0 1em}li{margin:.35em 0}a{color:var(--link);text-decoration:none}

@@ -139,14 +139,24 @@ import SwiftUI
         if let e = NSEvent(cgEvent: cg) { w.contentView?.hitTest(spot)?.scrollWheel(with: e) }
     }
 
-    /// What the window server shows of it, not a drawing made for the occasion.
+    /// What the window server shows of it. While the screen is asleep or locked it shows nothing,
+    /// and the window is drawn by itself; the log says which it was.
     private func shoot(_ name: String) {
         guard let w = window() else { return }
-        let p = Process()
+        let p = Process(), file = "\(dir)/\(name).png"
+        try? FileManager.default.removeItem(atPath: file)
         p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-        p.arguments = ["-x", "-o", "-l", "\(w.windowNumber)", "\(dir)/\(name).png"]
-        try? p.run()
-        while p.isRunning { wait(0.02) }
+        p.arguments = ["-x", "-o", "-l", "\(w.windowNumber)", file]
+        p.standardError = FileHandle.nullDevice
+        if !CommandLine.arguments.contains("--drawn") {
+            try? p.run()
+            while p.isRunning { wait(0.02) }
+        }
+        if FileManager.default.fileExists(atPath: file) { return }
+        guard let view = w.contentView, let bits = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        view.cacheDisplay(in: view.bounds, to: bits)
+        try? bits.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: file))
+        print("  drawn off screen: \(name)")
     }
 
     private static func used() -> Double {

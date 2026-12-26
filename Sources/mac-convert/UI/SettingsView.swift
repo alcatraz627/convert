@@ -56,11 +56,7 @@ struct SettingsRoom: View {
     private var icon: some View { Image(nsImage: IconArt.image(256)).resizable().accessibilityHidden(true) }
 
     private func sheet<C: View>(@ViewBuilder _ inside: () -> C) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20.pt) { inside() }
-                .padding(.horizontal, 20.pt).padding(.top, 14.pt).padding(.bottom, 24.pt)
-                .frame(maxWidth: 680.pt, alignment: .topLeading).frame(maxWidth: .infinity, alignment: .topLeading)
-        }
+        KitSheet { inside() }
     }
 
     // MARK: General

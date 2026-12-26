@@ -30,7 +30,9 @@ A change is judged by these, done from start to end in the window, not by whethe
 | State | `Store.swift` | The files, what they become, making, saving, what was done before |
 | Entry points | `main.swift`, `Flags.swift`, `Headless.swift`, `AppDelegate.swift` | Window, Finder, flags |
 | Window | `UI/MainView.swift`, `Stage.swift`, `SidePanel.swift` | The frame, list and foot; the file before and after; what it becomes and what changes |
-| Settings window | `UI/SettingsView.swift`, `PressBanner.swift` | The banner, General, Commands, Keys, About |
+| Reading a file | `UI/Reader.swift`, `Markdown.swift`, `WordFile.swift` | Text as a page or its source, with colours and line numbers; a Word file on its sheet with its own styles |
+| Look | `UI/Theme.swift`, `FormatMark.swift` | What belongs to files. Buttons, fields, cards and colours come from the kit's `KitLook.swift`: change them there |
+| Settings | `UI/SettingsView.swift`, `PressBanner.swift` | Takes the place of the window. The banner, General, Commands, Keys, About |
 | Checks | `SelfTest.swift`, `Rehearsal.swift`, `tests/live.sh` | |
 | Shared kit | `Vendor/` (copy of `../claude-mac-kit`; edit the kit, run its `scripts/kit-sync.sh`) | |
 
