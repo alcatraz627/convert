@@ -1,51 +1,60 @@
 import ClaudeMacKit
 import SwiftUI
 
-/// The one window: the file, what it becomes, and where it goes.
+/// The one window: the file, what it becomes, and where it goes. Settings takes the whole of it, and gives it back.
 struct MainView: View {
     @ObservedObject var store: Store
     let actions: Actions
+    @ObservedObject private var place = WindowPlace.shared
     @State private var over = false
 
     var body: some View {
+        ZStack {
+            if place.showing { SettingsRoom(store: store, actions: actions).transition(.opacity) }
+            else { front.transition(.opacity) }
+        }
+        .animation(KitMotion.fast, value: place.showing)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Paint.side)
+        .overlay {
+            if over, !store.items.isEmpty {
+                RoundedRectangle(cornerRadius: 12.pt, style: .continuous).strokeBorder(Paint.app, lineWidth: 3.pt).background(Paint.app.opacity(0.06)).allowsHitTesting(false)
+            }
+        }
+        .dropDestination(for: URL.self) { urls, _ in place.showing = false; store.add(urls); return true } isTargeted: { over = $0 }
+        .animation(KitMotion.fast, value: over)
+        .ignoresSafeArea()
+    }
+
+    private var front: some View {
         VStack(spacing: 0) {
             Bar(store: store, actions: actions)
-            Divider()
+            Rectangle().fill(Paint.line).frame(height: 1)
             if store.loaded, store.catalog.isEmpty { NoCommands(store: store, actions: actions) }
             else if store.items.isEmpty { Start(store: store, actions: actions, over: over) }
             else {
                 HStack(spacing: 0) {
                     if store.many {
-                        FileList(store: store).frame(width: 270.pt).background(Theme.side)
-                        Divider()
+                        FileList(store: store).frame(width: 286.pt).background(Paint.ground)
+                        Rectangle().fill(Paint.line).frame(width: 1)
                     }
                     if store.finished, store.many, !store.browsing { Outcome(store: store, actions: actions) }
                     else {
                         Stage(store: store, actions: actions)
                         if let item = store.item, item.family != .other {
-                            Divider()
-                            SidePanel(store: store, actions: actions).frame(width: 248.pt).background(Theme.side)
+                            Rectangle().fill(Paint.line).frame(width: 1)
+                            SidePanel(store: store, actions: actions).frame(width: 288.pt).background(Paint.ground)
                         }
                     }
                 }
                 .frame(maxHeight: .infinity)
                 if !store.unwanted.isEmpty { AlsoMade(store: store) }
                 if store.many || store.item?.family != .other {
-                    Divider()
+                    Rectangle().fill(Paint.line).frame(height: 1)
                     Foot(store: store, actions: actions)
                 }
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(nsColor: .windowBackgroundColor))
-        .overlay {
-            if over, !store.items.isEmpty {
-                RoundedRectangle(cornerRadius: 10.pt).strokeBorder(Color.accentColor, lineWidth: 3.pt).allowsHitTesting(false)
-            }
-        }
-        .dropDestination(for: URL.self) { urls, _ in store.add(urls); return true } isTargeted: { over = $0 }
-        .animation(KitMotion.fast, value: over)
-        .ignoresSafeArea()
     }
 }
 
@@ -53,24 +62,23 @@ private struct Bar: View {
     @ObservedObject var store: Store
     let actions: Actions
     var body: some View {
-        HStack(spacing: 6.pt) {
-            Text(store.many ? "\(store.items.count) files" : "mac-convert").font(.system(size: 13.pt, weight: .semibold)).monospacedDigit()
+        HStack(spacing: 4.pt) {
+            Text(store.many ? "\(store.items.count) files" : "mac-convert").font(Paint.font(13.5, .semibold)).foregroundStyle(Paint.ink).monospacedDigit().padding(.trailing, 6.pt)
             if !store.problems.isEmpty, !store.catalog.isEmpty {
                 Button { actions.settings() } label: { Label(store.problems.count == 1 ? "1 command missing" : "\(store.problems.count) commands missing", systemImage: "exclamationmark.triangle") }
-                    .buttonStyle(FlatButton(tint: Theme.amber)).help(store.problems.map { "\($0.key): \($0.value)" }.sorted().joined(separator: "\n"))
+                    .buttonStyle(KitButton(.soft, tint: Paint.amber)).help(store.problems.map { "\($0.key): \($0.value)" }.sorted().joined(separator: "\n"))
             }
             Spacer()
             if !store.items.isEmpty {
                 Button { store.close() } label: { Label(store.many ? "Close files" : "Close file", systemImage: "xmark") }
-                    .buttonStyle(FlatButton()).disabled(store.saving).help("Esc")
+                    .buttonStyle(KitButton()).disabled(store.saving).help("Esc")
                 Button { actions.choose(store) } label: { Label("Add files", systemImage: "plus") }
-                    .buttonStyle(FlatButton()).disabled(store.saving).help("\u{2318}O")
+                    .buttonStyle(KitButton()).disabled(store.saving).help("\u{2318}O")
             }
-            Button { actions.settings() } label: { Image(systemName: "gearshape") }
-                .buttonStyle(FlatButton(tint: .secondary)).help("Settings (\u{2318},)").accessibilityLabel("Settings")
+            KitIconButton("gearshape", "Settings (\u{2318},)") { actions.settings() }
         }
-        .padding(.leading, 84).padding(.trailing, 10.pt)    // clear of the three window buttons
-        .frame(height: 44.pt)
+        .padding(.leading, 86).padding(.trailing, 12.pt)    // clear of the three window buttons
+        .frame(height: 46.pt)
     }
 }
 
@@ -82,37 +90,44 @@ private struct Start: View {
     let over: Bool
 
     var body: some View {
-        HStack(alignment: .top, spacing: 18.pt) {
-            VStack(spacing: 14.pt) {
+        let shape = RoundedRectangle(cornerRadius: 16.pt, style: .continuous)
+        HStack(alignment: .top, spacing: 16.pt) {
+            VStack(spacing: 22.pt) {
                 Fan(open: over)
-                VStack(spacing: 4.pt) {
-                    Text(over ? "Let go" : "Drop files or a folder").font(.system(size: 20.pt, weight: .semibold))
-                    Text("Tables, documents, pictures, sound, video").font(.system(size: 12.5.pt)).foregroundStyle(.secondary)
+                VStack(spacing: 6.pt) {
+                    Text(over ? "Let go" : "Drop files or a folder").font(Paint.font(22, .semibold)).tracking(-0.2).foregroundStyle(Paint.ink)
+                    Text("Tables, documents, pictures, sound, video").font(Paint.font(13.5)).foregroundStyle(Paint.ink2)
                 }
-                HStack(spacing: 4.pt) {
-                    Button { actions.choose(store) } label: { Label("Choose", systemImage: "folder") }.buttonStyle(FlatButton(tint: .accentColor)).help("\u{2318}O")
-                    Button { store.paste(actions.board, into: actions.pasteFolder()) } label: { Label("Paste", systemImage: "doc.on.clipboard") }
-                        .buttonStyle(FlatButton(tint: .accentColor)).help("A file or a picture (\u{2318}V)")
+                HStack(spacing: 8.pt) {
+                    Button { actions.choose(store) } label: { Label("Choose files", systemImage: "folder") }.buttonStyle(KitButton(.main)).help("\u{2318}O")
+                    Button { store.paste(actions.board, into: actions.pasteFolder()) } label: { Label("Paste", systemImage: "doc.on.clipboard").frame(minHeight: 32.pt) }
+                        .buttonStyle(KitButton(.soft)).help("A file or a picture (\u{2318}V)")
                 }
-                if let note = store.note { Text(note).font(.system(size: 12.pt)).foregroundStyle(Theme.amber) }
+                if let note = store.note { KitChip(note, tint: Paint.amber, symbol: "exclamationmark.triangle") }
             }
+            .padding(.bottom, 14.pt)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(RoundedRectangle(cornerRadius: 14.pt).fill(over ? Color.accentColor.opacity(0.1) : Color.primary.opacity(0.03)))
-            .overlay(RoundedRectangle(cornerRadius: 14.pt).strokeBorder(over ? Color.accentColor : Color.primary.opacity(0.16), style: StrokeStyle(lineWidth: 1.5.pt, dash: [7, 6])))
-            if !store.recent.isEmpty { recent.frame(width: 390.pt) }
+            .background(shape.fill(Paint.ground)).background(shape.fill(Paint.app.opacity(over ? 0.10 : 0)))
+            .overlay(shape.strokeBorder(over ? Paint.app : Paint.ink3.opacity(0.42), style: StrokeStyle(lineWidth: 1.5, dash: [6, 5])))
+            if !store.recent.isEmpty { recent.frame(width: 380.pt) }
         }
-        .padding(20.pt)
+        .padding(16.pt)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(KitMotion.move, value: over)
     }
 
     private var recent: some View {
-        VStack(alignment: .leading, spacing: 4.pt) {
-            Text("Recent").font(.system(size: 13.pt, weight: .semibold)).foregroundStyle(.secondary).padding(.leading, 10.pt).padding(.bottom, 4.pt)
-            ForEach(store.recent) { RecentRow(store: store, past: $0) }
+        VStack(alignment: .leading, spacing: 9.pt) {
+            KitHead("Recent").padding(.leading, 4.pt)
+            VStack(spacing: 0) {
+                ForEach(store.recent) { past in
+                    RecentRow(store: store, past: past)
+                    if past.id != store.recent.last?.id { Rectangle().fill(Paint.line).frame(height: 1).padding(.leading, 76.pt) }
+                }
+            }
+            .modifier(KitCard(radius: 12))
             Spacer(minLength: 0)
         }
-        .padding(.top, 6.pt)
     }
 }
 
@@ -122,48 +137,46 @@ private struct RecentRow: View {
     @State private var over = false
     var body: some View {
         let there = past.files.contains { FileManager.default.fileExists(atPath: $0) }
+        let from = past.files.first.map { Catalog.ending(URL(fileURLWithPath: $0)) } ?? "", to = Family.allCases.lazy.compactMap { past.choices[$0]?.to }.first ?? ""
         Button { store.again(past) } label: {
-            HStack(spacing: 8.pt) {
-                VStack(alignment: .leading, spacing: 1.pt) {
-                    Text(past.title).font(.system(size: 13.pt)).lineLimit(1).truncationMode(.middle)
-                    Text("\(Sizes.day(past.at)), \(past.place.said)").font(.system(size: 11.5.pt)).foregroundStyle(.secondary).lineLimit(1)
+            HStack(spacing: 12.pt) {
+                // What it was, half under what it became.
+                ZStack(alignment: .leading) {
+                    FormatMark(id: from, tall: 34).opacity(0.75)
+                    FormatMark(id: to, tall: 34).background(Rectangle().fill(Paint.raised).padding(1)).offset(x: 20.pt, y: 4.pt)
+                }
+                .frame(width: 50.pt, alignment: .leading).padding(.bottom, 4.pt)
+                VStack(alignment: .leading, spacing: 2.pt) {
+                    Text(past.title).font(Paint.font(13, .medium)).foregroundStyle(Paint.ink).lineLimit(1).truncationMode(.middle)
+                    Text(there ? "\(Sizes.day(past.at)), \(past.place.said)" : "File gone").font(Paint.font(12)).foregroundStyle(there ? Paint.ink3 : Paint.amber).lineLimit(1)
                 }
                 Spacer(minLength: 4.pt)
-                Label(there ? "Same again" : "File gone", systemImage: there ? "arrow.clockwise" : "questionmark.folder")
-                    .font(.system(size: 12.pt, weight: .medium)).foregroundStyle(there ? Color.accentColor : .secondary).fixedSize()
+                if there { Label("Again", systemImage: "arrow.clockwise").font(Paint.font(12.5, .medium)).foregroundStyle(over ? Paint.app : Paint.ink3).fixedSize() }
             }
-            .padding(.horizontal, 10.pt).frame(height: 46.pt)
-            .background(RoundedRectangle(cornerRadius: 8.pt).fill(Color.primary.opacity(over && there ? 0.07 : 0)))
+            .padding(.horizontal, 13.pt).frame(height: 58.pt)
+            .background(over && there ? Paint.hover : .clear)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).disabled(!there).onHover { over = $0 }
+        .animation(KitMotion.fast, value: over)
         .help(past.files.count == 1 ? past.files[0] : past.files.prefix(12).joined(separator: "\n"))
         .contextMenu { Button("Forget this") { store.forget(past) } }
     }
 }
 
-/// Three sheets fanned out; they spread as a file is held over the window.
+/// Three files fanned out; they spread as one is held over the window.
 struct Fan: View {
     let open: Bool
     var body: some View {
         ZStack {
-            sheet("tablecells", Theme.teal).rotationEffect(.degrees(open ? -22 : -13)).offset(x: (open ? -62 : -44).pt, y: 8.pt)
-            sheet("photo", Theme.indigo).rotationEffect(.degrees(open ? 22 : 13)).offset(x: (open ? 62 : 44).pt, y: 8.pt)
-            sheet("doc.text", Theme.teal).offset(y: (open ? -8 : 0).pt)
+            page("xlsx").rotationEffect(.degrees(open ? -20 : -12)).offset(x: (open ? -80 : -56).pt, y: 10.pt)
+            page("png").rotationEffect(.degrees(open ? 20 : 12)).offset(x: (open ? 80 : 56).pt, y: 10.pt)
+            page("pdf").offset(y: (open ? -12 : -2).pt)
         }
-        .frame(height: 96.pt)
+        .frame(height: 122.pt)
         .accessibilityHidden(true)
     }
-
-    private func sheet(_ symbol: String, _ tint: Color) -> some View {
-        Image(systemName: symbol)
-            .font(.system(size: 26.pt, weight: .medium))
-            .foregroundStyle(tint)
-            .frame(width: 62.pt, height: 78.pt)
-            .background(RoundedRectangle(cornerRadius: 10.pt).fill(Color(nsColor: .controlBackgroundColor)))
-            .overlay(RoundedRectangle(cornerRadius: 10.pt).strokeBorder(tint.opacity(0.45)))
-            .shadow(color: .black.opacity(0.18), radius: 6.pt, y: 3.pt)
-    }
+    private func page(_ id: String) -> some View { FormatMark(id: id, tall: 104).shadow(color: .black.opacity(0.20), radius: 9.pt, y: 4.pt) }
 }
 
 /// No command answered: what is wrong and the line that fixes it.
@@ -171,20 +184,21 @@ private struct NoCommands: View {
     @ObservedObject var store: Store
     let actions: Actions
     var body: some View {
-        VStack(spacing: 12.pt) {
-            Image(systemName: "terminal").font(.system(size: 34.pt)).foregroundStyle(Theme.amber)
-            Text("The converters are missing").font(.system(size: 17.pt, weight: .semibold))
-            VStack(alignment: .leading, spacing: 5.pt) {
-                ForEach(store.problems.sorted { $0.key < $1.key }, id: \.key) { tool, why in
-                    HStack { Text(tool).font(.system(size: 12.pt, design: .monospaced)).frame(width: 100.pt, alignment: .leading); Text(why).font(.system(size: 12.pt)).foregroundStyle(.secondary) }
+        KitEmpty("terminal", "The converters are missing", tint: Paint.amber) {
+            VStack(spacing: 14.pt) {
+                VStack(spacing: 0) {
+                    let all = store.problems.sorted { $0.key < $1.key }
+                    ForEach(all, id: \.key) { tool, why in
+                        HStack { Text(tool).font(Paint.font(12.5, .medium, mono: true)).foregroundStyle(Paint.ink); Spacer(); Text(why).font(Paint.font(12.5)).foregroundStyle(Paint.ink2) }
+                            .padding(.horizontal, 14.pt).frame(height: 36.pt)
+                        if tool != all.last?.key { Rectangle().fill(Paint.line).frame(height: 1).padding(.leading, 14.pt) }
+                    }
                 }
+                .modifier(KitCard())
+                KitCommandBox(Tools.installLine, lines: 2, copy: actions.copy)
+                Button { store.load() } label: { Label("Look again", systemImage: "arrow.clockwise") }.buttonStyle(KitButton(.main))
             }
-            HStack(spacing: 6.pt) {
-                Text(Tools.installLine).font(.system(size: 11.pt, design: .monospaced)).lineLimit(1).truncationMode(.middle).frame(maxWidth: 380.pt)
-                IconButton(symbol: "doc.on.doc", label: "Copy the install line") { actions.copy(Tools.installLine) }
-            }
-            .padding(8.pt).background(RoundedRectangle(cornerRadius: 8.pt).fill(Color.primary.opacity(0.06)))
-            Button { store.load() } label: { Label("Look again", systemImage: "arrow.clockwise") }.buttonStyle(FlatButton(tint: .accentColor))
+            .frame(width: 420.pt)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -198,7 +212,7 @@ struct FileList: View {
     var body: some View {
         ScrollViewReader { scroll in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
+                LazyVStack(alignment: .leading, spacing: 1.pt) {
                     ForEach(lines) { line in
                         switch line {
                         case .head(let title, let family): head(title, family)
@@ -206,7 +220,7 @@ struct FileList: View {
                         }
                     }
                 }
-                .padding(.horizontal, 8.pt).padding(.vertical, 10.pt)
+                .padding(.horizontal, 8.pt).padding(.bottom, 12.pt)
             }
             .onChange(of: store.selected) { _, id in if let id { scroll.scrollTo(id.uuidString) } }
         }
@@ -233,19 +247,22 @@ struct FileList: View {
     }
 
     private func head(_ title: String, _ family: Family?) -> some View {
-        HStack {
-            Text(title).font(.system(size: 13.pt, weight: .semibold))
-            Spacer()
+        HStack(spacing: 8.pt) {
+            KitHead(title)
+            Spacer(minLength: 4.pt)
             if let family {
-                Picker("Becomes", selection: Binding(get: { store.choices[family]?.to ?? "" }, set: { store.pick(family, $0.isEmpty ? nil : $0) })) {
-                    Text(store.choices[family] == nil ? "Choose" : "Leave out").tag("")
-                    Divider()
-                    ForEach(store.targets(family), id: \.self) { Text(Names.format($0)).tag($0) }
+                let to = store.choices[family]?.to
+                Image(systemName: "arrow.right").font(Paint.font(10.5, .semibold)).foregroundStyle(Paint.ink3)
+                KitPop(to.map(Names.format) ?? "Choose", symbol: to.map(Formats.symbol), tint: to.map(Formats.tint)) {
+                    ForEach(store.targets(family), id: \.self) { id in
+                        Button { store.pick(family, id) } label: { if id == to { Label(Names.format(id), systemImage: "checkmark") } else { Text(Names.format(id)) } }
+                    }
+                    if to != nil { Divider(); Button("Leave out") { store.pick(family, nil) } }
                 }
-                .labelsHidden().fixedSize().disabled(store.saving)
+                .fixedSize().disabled(store.saving).accessibilityLabel("Becomes")
             }
         }
-        .padding(.horizontal, 10.pt).padding(.top, 12.pt).padding(.bottom, 5.pt)
+        .padding(.leading, 8.pt).padding(.trailing, 4.pt).padding(.top, 14.pt).padding(.bottom, 6.pt)
     }
 }
 
@@ -258,25 +275,27 @@ private struct FileLine: View {
         let removes = over && !store.saving && !store.finished && item.saved.isEmpty
         Button { store.select(item.id) } label: { face(on, removes) }
             .buttonStyle(.plain)
-            .overlay(alignment: .trailing) { if removes { IconButton(symbol: "xmark", label: "Take off the list") { store.remove(item.id) }.padding(.trailing, 6.pt) } }
+            .overlay(alignment: .trailing) { if removes { KitIconButton("xmark", "Take off the list") { store.remove(item.id) }.padding(.trailing, 5.pt) } }
             .onHover { over = $0 }
             .help(item.url.path)
             .accessibilityAddTraits(on ? .isSelected : [])
     }
     private func face(_ on: Bool, _ removes: Bool) -> some View {
-        HStack(spacing: 8.pt) {
-            VStack(alignment: .leading, spacing: 1.pt) {
-                Text(item.name).font(.system(size: 13.pt)).lineLimit(1).truncationMode(.middle)
-                if let why { Text(why.words).font(.system(size: 11.5.pt)).foregroundStyle(why.bad ? Theme.amber : .secondary).lineLimit(2).fixedSize(horizontal: false, vertical: true) }
+        let shape = RoundedRectangle(cornerRadius: 8.pt, style: .continuous)
+        return HStack(spacing: 9.pt) {
+            FormatMark(id: Catalog.ending(item.url), tall: 26)
+            VStack(alignment: .leading, spacing: 1.5.pt) {
+                Text(item.name).font(Paint.font(13, on ? .medium : .regular)).foregroundStyle(Paint.ink).lineLimit(1).truncationMode(.middle)
+                if let why { Text(why.words).font(Paint.font(11.5)).foregroundStyle(why.bad ? Paint.amber : Paint.ink3).lineLimit(2).fixedSize(horizontal: false, vertical: true) }
             }
             Spacer(minLength: 2.pt)
             if removes { Color.clear.frame(width: 24.pt, height: 1) }
             else if !item.saved.isEmpty { Tick() }
             else if case .running = item.making { ProgressView().controlSize(.small) }
-            else { Text(Sizes.words(item.made?.bytes ?? item.bytes)).font(.system(size: 12.pt)).foregroundStyle(.secondary).monospacedDigit().fixedSize() }
+            else { Text(Sizes.words(item.made?.bytes ?? item.bytes)).font(Paint.font(12)).foregroundStyle(Paint.ink3).monospacedDigit().fixedSize() }
         }
-        .padding(.horizontal, 10.pt).frame(minHeight: (why == nil ? 34 : 44).pt)
-        .background(RoundedRectangle(cornerRadius: 7.pt).fill(on ? Color.accentColor.opacity(0.18) : Color.primary.opacity(over ? 0.05 : 0)))
+        .padding(.leading, 8.pt).padding(.trailing, 10.pt).padding(.vertical, 5.pt).frame(minHeight: 38.pt)
+        .background(shape.fill(on ? Paint.app.opacity(0.15) : over ? Paint.hover : .clear).overlay(shape.strokeBorder(Paint.app.opacity(on ? 0.35 : 0), lineWidth: 1)))
         .contentShape(Rectangle())
     }
     private var why: (words: String, bad: Bool)? {
@@ -297,33 +316,41 @@ private struct Outcome: View {
     let actions: Actions
     var body: some View {
         let done = store.order.filter { !$0.saved.isEmpty }, not = store.order.filter { $0.saved.isEmpty && !passed($0) }
-        let passed = store.order.filter(passed)
+        let passed = store.order.filter(passed).count
+        let under = (not.isEmpty ? [] : ["\(not.count) not saved"]) + (passed == 0 ? [] : [passed == 1 ? "1 file had nothing picked" : "\(passed) files had nothing picked"])
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .firstTextBaseline, spacing: 10.pt) {
-                    Text("\(done.count) saved\(not.isEmpty ? "" : ", \(not.count) not")").font(.system(size: 18.pt, weight: .semibold))
-                    if !passed.isEmpty { Text(passed.count == 1 ? "1 file had nothing picked" : "\(passed.count) files had nothing picked").font(.system(size: 13.pt)).foregroundStyle(.secondary) }
+            LazyVStack(alignment: .leading, spacing: 14.pt) {
+                HStack(spacing: 13.pt) {
+                    KitTile(done.isEmpty ? "exclamationmark.triangle" : "checkmark", done.isEmpty ? Paint.amber : Paint.green, side: 46)
+                    VStack(alignment: .leading, spacing: 3.pt) {
+                        Text("\(done.count) saved").font(Paint.font(20, .semibold)).foregroundStyle(Paint.ink)
+                        Text(under.isEmpty ? Sizes.words(done.reduce(0) { $0 + ($1.made?.bytes ?? 0) }) : under.joined(separator: ", ")).font(Paint.font(13)).foregroundStyle(Paint.ink2)
+                    }
+                    .monospacedDigit()
                 }
-                .padding(.bottom, 10.pt)
-                ForEach(not) { item in
-                    line { Image(systemName: "exclamationmark.triangle").foregroundStyle(Theme.amber).frame(width: 16.pt) } _: {
-                        Text(item.name).font(.system(size: 13.pt, weight: .medium)).lineLimit(1).truncationMode(.middle)
-                        Text(reason(item)).font(.system(size: 12.pt)).foregroundStyle(.secondary).lineLimit(2)
-                        Spacer(minLength: 4.pt)
-                        Button { actions.reveal([item.url]) } label: { Label("Show", systemImage: "folder") }.buttonStyle(FlatButton())
+                .padding(.bottom, 2.pt)
+                if !not.isEmpty {
+                    KitSettings("Not saved") {
+                        ForEach(not) { item in
+                            line(Catalog.ending(item.url), item.name, reason(item), Paint.amber) {
+                                Button { actions.reveal([item.url]) } label: { Label("Show", systemImage: "folder") }.buttonStyle(KitButton())
+                            }
+                        }
                     }
                 }
-                ForEach(done) { item in
-                    line { Tick().frame(width: 16.pt) } _: {
-                        Text(item.saved.count == 1 ? item.saved[0].lastPathComponent : "\(item.stem), \(item.saved.count) files").font(.system(size: 13.pt, weight: .medium)).lineLimit(1).truncationMode(.middle)
-                        if let first = item.made?.report.changes?.first(where: Changed.loud) { Text(first.text).font(.system(size: 12.pt)).foregroundStyle(Theme.amber).lineLimit(1) }
-                        Spacer(minLength: 4.pt)
-                        Text(Sizes.words(item.made?.bytes ?? 0)).font(.system(size: 12.pt)).foregroundStyle(.secondary).monospacedDigit()
-                        Button { if let f = item.saved.first { actions.open(f) } } label: { Label("Open", systemImage: "arrow.up.forward.square") }.buttonStyle(FlatButton())
+                if !done.isEmpty {
+                    KitSettings(not.isEmpty ? nil : "Saved") {
+                        ForEach(done) { item in
+                            let loss = item.made?.report.changes?.first(where: Changed.loud)?.text
+                            line(item.saved[0].pathExtension.lowercased(), item.saved.count == 1 ? item.saved[0].lastPathComponent : "\(item.stem), \(item.saved.count) files", loss, Paint.amber) {
+                                Text(Sizes.words(item.made?.bytes ?? 0)).font(Paint.font(12.5)).foregroundStyle(Paint.ink2).monospacedDigit()
+                                Button { if let f = item.saved.first { actions.open(f) } } label: { Label("Open", systemImage: "arrow.up.forward.square") }.buttonStyle(KitButton())
+                            }
+                        }
                     }
                 }
             }
-            .padding(.horizontal, 20.pt).padding(.vertical, 16.pt)
+            .padding(20.pt).frame(maxWidth: 760.pt).frame(maxWidth: .infinity)
         }
         .frame(maxWidth: .infinity)
     }
@@ -333,8 +360,17 @@ private struct Outcome: View {
         if case .already = item.making { return true }
         return item.making == .idle
     }
-    private func line<M: View, C: View>(@ViewBuilder _ mark: () -> M, @ViewBuilder _ rest: () -> C) -> some View {
-        HStack(spacing: 9.pt) { mark(); rest() }.frame(minHeight: 34.pt)
+    private func line<C: View>(_ id: String, _ name: String, _ under: String?, _ tint: Color, @ViewBuilder _ rest: () -> C) -> some View {
+        HStack(spacing: 11.pt) {
+            FormatMark(id: id, tall: 28)
+            VStack(alignment: .leading, spacing: 2.pt) {
+                Text(name).font(Paint.font(13, .medium)).foregroundStyle(Paint.ink).lineLimit(1).truncationMode(.middle)
+                if let under { Text(under).font(Paint.font(12)).foregroundStyle(tint).lineLimit(2) }
+            }
+            Spacer(minLength: 6.pt)
+            rest()
+        }
+        .padding(.leading, 12.pt).padding(.trailing, 8.pt).padding(.vertical, 7.pt).frame(minHeight: 46.pt)
     }
     private func reason(_ item: Item) -> String {
         if let trouble = item.trouble { return trouble }
@@ -354,64 +390,63 @@ private struct Outcome: View {
 private struct AlsoMade: View {
     @ObservedObject var store: Store
     var body: some View {
-        HStack(spacing: 6.pt) {
-            Text("Also made").font(.system(size: 13.pt)).foregroundStyle(.secondary)
-            Text(store.unwanted.count == 1 ? store.unwanted[0].lastPathComponent : "\(store.unwanted.count) files").font(.system(size: 13.pt, weight: .medium)).lineLimit(1).truncationMode(.middle)
-                .help(store.unwanted.map(\.path).joined(separator: "\n"))
-            Spacer()
-            Button { store.putInTrash() } label: { Label("Move to Trash", systemImage: "trash") }.buttonStyle(FlatButton())
-            Button { store.keepBoth() } label: { Text("Keep") }.buttonStyle(FlatButton())
+        VStack(spacing: 0) {
+            Rectangle().fill(Paint.line).frame(height: 1)
+            HStack(spacing: 9.pt) {
+                if store.unwanted.count == 1 { FormatMark(id: store.unwanted[0].pathExtension.lowercased(), tall: 24) }
+                Text("Also made").font(Paint.font(13)).foregroundStyle(Paint.ink2)
+                Text(store.unwanted.count == 1 ? store.unwanted[0].lastPathComponent : "\(store.unwanted.count) files").font(Paint.font(13, .medium)).foregroundStyle(Paint.ink).lineLimit(1).truncationMode(.middle)
+                    .help(store.unwanted.map(\.path).joined(separator: "\n"))
+                Spacer()
+                Button { store.putInTrash() } label: { Label("Move to Trash", systemImage: "trash") }.buttonStyle(KitButton(over: Paint.bad))
+                Button { store.keepBoth() } label: { Text("Keep") }.buttonStyle(KitButton(.soft))
+            }
+            .padding(.horizontal, 16.pt).frame(height: 44.pt)
+            .background(Paint.amber.opacity(0.10))
         }
-        .padding(.leading, 18.pt).padding(.trailing, 14.pt).frame(height: 40.pt)
-        .background(Color.primary.opacity(0.05))
     }
 }
 
 private struct Foot: View {
     @ObservedObject var store: Store
     let actions: Actions
-    @FocusState private var naming: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let note = store.note {
-                Label(note, systemImage: "exclamationmark.triangle").font(.system(size: 12.5.pt)).foregroundStyle(Theme.amber).lineLimit(2).padding(.top, 10.pt)
+                Label(note, systemImage: "exclamationmark.triangle").font(Paint.font(12.5)).foregroundStyle(Paint.amber).lineLimit(2).padding(.top, 11.pt)
             }
-            HStack(spacing: 8.pt) {
+            HStack(spacing: 9.pt) {
                 if store.finished { saved } else if store.saving, store.many || store.working { progress } else { form }
             }
-            .frame(height: 58.pt)
+            .frame(height: 62.pt)
         }
-        .padding(.leading, 18.pt).padding(.trailing, 16.pt)
+        .padding(.horizontal, 16.pt)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Paint.ground)
     }
 
     @ViewBuilder private var form: some View {
-        if store.many { Text("Save in").font(.system(size: 13.pt)).foregroundStyle(.secondary) }
+        if store.many { Text("Save in").font(Paint.font(13)).foregroundStyle(Paint.ink2) }
         else if let item = store.item {
             let to = store.offer(item)?.pair.to, n = item.made?.files.count ?? 1
-            HStack(spacing: 2.pt) {
-                TextField("Name", text: $store.name).textFieldStyle(.plain).font(.system(size: 13.pt)).frame(minWidth: 90.pt)
-                    .focused($naming)
-                    .onSubmit { store.save() }
-                    // A first click is to write another name, as in Finder.
-                    .onChange(of: naming) { _, on in
-                        // After the click has put its own mark in the text.
-                        if on { DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { NSApp.windows.lazy.compactMap { $0.firstResponder as? NSTextView }.first(where: \.isFieldEditor)?.selectAll(nil) } }
-                    }
-                Text(to.map { n > 1 ? "\(n) .\($0) files" : "." + store.ending(item, $0) } ?? "").font(.system(size: 13.pt)).foregroundStyle(.secondary).fixedSize()
+            KitField("Name", text: $store.name, typing: { on in
+                // A first click is to write another name, as in Finder. After the click has put its own mark in the text.
+                if on { DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { NSApp.windows.lazy.compactMap { $0.firstResponder as? NSTextView }.first(where: \.isFieldEditor)?.selectAll(nil) } }
+            }, send: store.save) {
+                if let to { Text(n > 1 ? "\(n) .\(to) files" : "." + store.ending(item, to)).font(Paint.font(13)).foregroundStyle(Paint.ink3).fixedSize() }
             }
-            .padding(.horizontal, 10.pt).frame(width: 250.pt, height: 30.pt)
-            .background(RoundedRectangle(cornerRadius: 7.pt).fill(Color.primary.opacity(0.07)))
-            Text("in").font(.system(size: 13.pt)).foregroundStyle(.secondary)
+            .frame(width: 290.pt)
+            Text("in").font(Paint.font(13)).foregroundStyle(Paint.ink3)
         }
         PlacePicker(store: store, actions: actions)
-        if let taken = store.takenName { Text("as \(taken)").font(.system(size: 12.5.pt)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle) }
+        if let taken = store.takenName { KitChip("As \(taken)", tint: Paint.slate).help("The name is taken there") }
         Spacer()
         let n = store.ready.count
-        if store.many, n > 0, !store.unpicked.isEmpty { Text("Nothing picked for \(store.unpicked.formatted(.list(type: .and)))").font(.system(size: 12.5.pt)).foregroundStyle(Theme.amber).lineLimit(1) }
-        if n == 0, let why { Text(why).font(.system(size: 12.5.pt)).foregroundStyle(.secondary) }
+        if store.many, n > 0, !store.unpicked.isEmpty { KitChip("Nothing picked for \(store.unpicked.formatted(.list(type: .and)))", tint: Paint.amber) }
+        if n == 0, let why { Text(why).font(Paint.font(13)).foregroundStyle(Paint.ink3) }
         Button { store.save() } label: { Text(store.many && n > 0 ? "Save \(n == 1 ? "1 file" : "\(n) files")" : "Save") }
-            .buttonStyle(MainButton()).disabled(n == 0).help("Return")
+            .buttonStyle(KitButton(.main)).disabled(n == 0).help("Return")
     }
     private var why: String? {
         if !store.loaded { return "Reading" }
@@ -422,32 +457,32 @@ private struct Foot: View {
 
     @ViewBuilder private var progress: some View {
         let p = store.progress
-        ProgressView(value: Double(p.done), total: Double(max(p.of, 1))).frame(width: 200.pt)
-        Text("\(p.done) of \(p.of)").font(.system(size: 13.pt)).monospacedDigit()
+        KitBar(Double(p.done) / Double(max(p.of, 1)), Paint.app, height: 6).frame(width: 260.pt)
+        Text("\(p.done) of \(p.of)").font(Paint.font(13, .semibold)).foregroundStyle(Paint.ink).monospacedDigit()
         Spacer()
-        Button { store.stop() } label: { Label("Stop", systemImage: "stop.circle") }.buttonStyle(FlatButton()).help("Esc")
+        Button { store.stop() } label: { Label("Stop", systemImage: "stop.circle") }.buttonStyle(KitButton(.soft)).help("Esc")
     }
 
     @ViewBuilder private var saved: some View {
         let files = store.items.flatMap(\.saved), folder = files.first?.deletingLastPathComponent()
-        Tick()
         // Several files can be dragged only as a folder that holds them and nothing else.
         let dragged = files.count == 1 ? files[0] : store.place == .fresh && store.many ? folder : nil
-        let named = Group {
-            if store.many { Text(store.place == .beside ? "\(files.count) files" : "\(folder?.lastPathComponent ?? ""), \(files.count) files") }
-            else { Text(files.count == 1 ? files[0].lastPathComponent : "\(store.name), \(files.count) files") }
+        let title = store.many ? (store.place == .beside ? "\(files.count) files" : "\(folder?.lastPathComponent ?? ""), \(files.count) files") : files.count == 1 ? files[0].lastPathComponent : "\(store.name), \(files.count) files"
+        let under = store.many ? (store.place == .fresh ? "In Downloads" : "") : store.place.said.prefix(1).uppercased() + store.place.said.dropFirst()
+        let named = HStack(spacing: 10.pt) {
+            FormatMark(id: files.first?.pathExtension.lowercased() ?? "", tall: 34)
+            VStack(alignment: .leading, spacing: 2.pt) {
+                HStack(spacing: 6.pt) { Text(title).font(Paint.font(13.5, .semibold)).foregroundStyle(Paint.ink).lineLimit(1).truncationMode(.middle); Tick() }
+                Text(under.isEmpty ? "Saved" : "Saved \(under.prefix(1).lowercased() + under.dropFirst())").font(Paint.font(12)).foregroundStyle(Paint.ink2).lineLimit(1)
+            }
         }
-        .font(.system(size: 13.pt, weight: .semibold)).lineLimit(1).truncationMode(.middle)
-        .padding(.horizontal, 8.pt).frame(height: 28.pt)
-        .background(RoundedRectangle(cornerRadius: 7.pt).fill(Color.primary.opacity(0.07)))
-        if let dragged { named.draggable(dragged) { Label(dragged.lastPathComponent, systemImage: "doc") }.help("Drag it anywhere") } else { named }
-        Text(store.many && store.place != .fresh ? "" : store.many ? "in Downloads" : store.place.said).font(.system(size: 12.5.pt)).foregroundStyle(.secondary).lineLimit(1)
+        if let dragged { named.contentShape(Rectangle()).draggable(dragged) { Label(dragged.lastPathComponent, systemImage: "doc") }.help("Drag it anywhere") } else { named }
         Spacer()
-        if store.browsing { Button { store.browsing = false } label: { Label("Results", systemImage: "list.bullet") }.buttonStyle(FlatButton()) }
-        Button { actions.reveal(files) } label: { Label("Show in Finder", systemImage: "folder") }.buttonStyle(FlatButton()).help("\u{2318}R")
-        if files.count == 1 { Button { actions.open(files[0]) } label: { Label("Open", systemImage: "arrow.up.forward.square") }.buttonStyle(FlatButton()) }
-        Button { actions.copy(files: files) } label: { Label(files.count == 1 ? "Copy file" : "Copy files", systemImage: "doc.on.doc") }.buttonStyle(FlatButton()).help("\u{2318}C")
-        Button { store.close() } label: { Text(store.many ? "Next files" : "Next file") }.buttonStyle(MainButton()).help("Return")
+        if store.browsing { Button { store.browsing = false } label: { Label("Results", systemImage: "list.bullet") }.buttonStyle(KitButton()) }
+        Button { actions.reveal(files) } label: { Label("Show in Finder", systemImage: "folder") }.buttonStyle(KitButton()).help("\u{2318}R")
+        if files.count == 1 { Button { actions.open(files[0]) } label: { Label("Open", systemImage: "arrow.up.forward.square") }.buttonStyle(KitButton()) }
+        Button { actions.copy(files: files) } label: { Label(files.count == 1 ? "Copy file" : "Copy files", systemImage: "doc.on.doc") }.buttonStyle(KitButton()).help("\u{2318}C")
+        Button { store.close() } label: { Text(store.many ? "Next files" : "Next file") }.buttonStyle(KitButton(.main)).help("Return")
     }
 }
 
@@ -456,16 +491,14 @@ private struct PlacePicker: View {
     @ObservedObject var store: Store
     let actions: Actions
     var body: some View {
-        Menu {
+        KitPop(store.many && store.place == .beside ? "Beside the originals" : store.place.words, symbol: "folder") {
             ForEach(places, id: \.self) { place in
                 Button { store.place = place } label: { if place == store.place { Label(place.words, systemImage: "checkmark") } else { Text(place.words) } }
             }
             Divider()
             Button("Choose a folder\u{2026}") { if let url = actions.folder() { store.place = .folder(url.path) } }
-        } label: {
-            Text(store.many && store.place == .beside ? "Beside the originals" : store.place.words).font(.system(size: 13.pt))
         }
-        .menuStyle(.button).fixedSize()
+        .fixedSize()
         .help(store.item.flatMap { store.folder(for: $0, make: false)?.path } ?? "")
         .accessibilityLabel("Save in")
     }

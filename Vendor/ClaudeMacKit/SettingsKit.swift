@@ -9,6 +9,25 @@ import SwiftUI
 /// Everything sits inside this one name, because some apps compile the kit in
 /// with their own sources and already have a `Card` or a `ReleaseNotes`.
 public enum SettingsKit {
+    /// Set by an app that opens Settings in its own window, so the two are one place: the page, the
+    /// sidebar, and the chosen row. Without it Settings has the system's own surfaces.
+    nonisolated(unsafe) public static var paint: (page: Color, side: Color, chosen: Color)?
+    /// What is chosen or pressed: the app's own colour where it has set one.
+    static var accent: Color { paint == nil ? .accentColor : KitPaint.app }
+
+    /// Keeps the name readable over the drawing behind it, in an app that has set its surfaces.
+    struct Veil: ViewModifier {
+        /// What the card lies on: the sidebar, or the page.
+        var page = false
+        func body(content: Content) -> some View {
+            content.background {
+                if let paint = SettingsKit.paint {
+                    let shape = Capsule()
+                    shape.fill(page ? paint.page : paint.side).overlay(shape.fill(Color.primary.opacity(0.05))).opacity(0.9).padding(.horizontal, -10).padding(.vertical, -5).blur(radius: 7)
+                }
+            }
+        }
+    }
 
     // MARK: What an app says about itself
 
@@ -194,6 +213,7 @@ public enum SettingsKit {
                     Text(under ?? "Settings \u{00B7} v\(facts.version)").font(.system(size: 10.5 * k)).foregroundStyle(.secondary)
                 }
                 .lineLimit(1)
+                .modifier(Veil())
                 Spacer(minLength: 0)
             }
             .padding(10 * k)
@@ -221,7 +241,7 @@ public enum SettingsKit {
                 }
                 .padding(.horizontal, 8 * k).padding(.vertical, 5 * k)
                 .background(RoundedRectangle(cornerRadius: 7 * k, style: .continuous)
-                    .fill(on ? Color.accentColor : Color.primary.opacity(over ? 0.07 : 0)))
+                    .fill(on ? SettingsKit.paint?.chosen ?? .accentColor : Color.primary.opacity(over ? 0.07 : 0)))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -283,7 +303,7 @@ public enum SettingsKit {
                 .padding(.bottom, 12 * k)
                 .frame(width: 210 * k)
                 .frame(maxHeight: .infinity)
-                .background(VisualEffect(material: .sidebar).ignoresSafeArea())
+                .background { if let paint = SettingsKit.paint { paint.side.ignoresSafeArea() } else { VisualEffect(material: .sidebar).ignoresSafeArea() } }
                 Divider()
                 VStack(alignment: .leading, spacing: 0) {
                     Text(pages.first { $0.id == chosen }?.title ?? "").font(.system(size: 18 * k, weight: .semibold))
@@ -291,7 +311,7 @@ public enum SettingsKit {
                     content(chosen).id(chosen).transition(.opacity).finds(search)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .background(Color(nsColor: .windowBackgroundColor))
+                .background(SettingsKit.paint?.page ?? Color(nsColor: .windowBackgroundColor))
                 .animation(SettingsKit.fast, value: chosen)
             }
             .ignoresSafeArea(.container, edges: .top)
@@ -389,11 +409,11 @@ public enum SettingsKit {
                 ForEach(all) { one in
                     let on = one == chosen
                     Button { chosen = one } label: {
-                        face(one).foregroundStyle(on ? Color.accentColor : Color.secondary)
+                        face(one).foregroundStyle(on ? SettingsKit.accent : Color.secondary)
                             .frame(minWidth: cell * k, maxWidth: wide ? .infinity : cell * k).frame(height: 22 * k)
                             .background {
                                 let r = RoundedRectangle(cornerRadius: 5 * k, style: .continuous)
-                                if on { r.fill(Color.accentColor.opacity(0.22)).matchedGeometryEffect(id: "lit", in: place) }
+                                if on { r.fill(SettingsKit.accent.opacity(0.22)).matchedGeometryEffect(id: "lit", in: place) }
                                 else if over == one { r.fill(Color.primary.opacity(0.08)) }
                             }
                             .contentShape(Rectangle())
@@ -471,6 +491,7 @@ public enum SettingsKit {
                     }
                     .padding(.top, 4 * k)
                 }
+                .modifier(Veil(page: true))
                 Spacer(minLength: 0)
             }
             .padding(18 * k).background(back).modifier(Surface())
@@ -520,7 +541,7 @@ public enum SettingsKit {
                                 if r.version == facts.version {
                                     Text("Installed").font(.system(size: 10 * k, weight: .semibold))
                                         .padding(.horizontal, 6 * k).padding(.vertical, 1 * k)
-                                        .background(Capsule().fill(Color.accentColor.opacity(0.18)))
+                                        .background(Capsule().fill(SettingsKit.accent.opacity(0.18)))
                                 }
                                 Spacer()
                                 Text(r.date).foregroundStyle(.secondary).monospacedDigit()
@@ -614,11 +635,11 @@ public enum SettingsKit {
         var body: some View {
             Link(destination: url) {
                 VStack(spacing: 6 * k) {
-                    Image(systemName: symbol).font(.system(size: 15 * k, weight: .medium)).foregroundStyle(Color.accentColor).frame(height: 20 * k)
+                    Image(systemName: symbol).font(.system(size: 15 * k, weight: .medium)).foregroundStyle(SettingsKit.accent).frame(height: 20 * k)
                     Text(title).font(.system(size: 11 * k, weight: .medium)).foregroundStyle(Color.primary).lineLimit(1).minimumScaleFactor(0.8).padding(.horizontal, 6 * k)
                 }
                 .frame(maxWidth: .infinity).frame(height: 58 * k)
-                .background(Color.accentColor.opacity(over ? 0.12 : 0)).modifier(Surface())
+                .background(SettingsKit.accent.opacity(over ? 0.12 : 0)).modifier(Surface())
             }
             .buttonStyle(.plain)
             .onHover { over = $0 }

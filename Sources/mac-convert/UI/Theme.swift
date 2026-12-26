@@ -1,24 +1,21 @@
 import ClaudeMacKit
 import SwiftUI
 
-/// Every colour and the text size, in one place.
+typealias Paint = KitPaint
+
+/// The three colours of the app's own drawings: its icon and the picture behind its name.
 enum Theme {
     static let teal = Color(red: 0.10, green: 0.62, blue: 0.60)
     static let indigo = Color(red: 0.36, green: 0.38, blue: 0.86)
-    static let amber = Color(nsColor: .systemOrange)
-    static let red = Color(nsColor: .systemRed)
-    static let green = Color(nsColor: .systemGreen)
     static let yellow = Color(nsColor: .systemYellow)
+    /// The wash of a cell that differs. The amber of words is too brown for it on white.
+    static let differs = Paint.both(0xE59A1E, 0xE3AE58)
 
-    private static func both(_ light: NSColor, _ dark: NSColor) -> Color {
-        Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light })
+    /// Set once, before the first window: every shared part takes its colour from here.
+    @MainActor static func start() {
+        Paint.app = Paint.teal
+        SettingsKit.paint = (Paint.ground, Paint.side, Paint.solid(Paint.teal))
     }
-    /// Behind the list and the choices, a step away from the file.
-    static let side = both(NSColor(white: 0.965, alpha: 1), NSColor(white: 0.115, alpha: 1))
-    /// The lit one of a few choices.
-    static let lit = both(.white, NSColor(white: 0.36, alpha: 1))
-    /// A table's heading, which rows pass under.
-    static let head = both(NSColor(white: 0.93, alpha: 1), NSColor(white: 0.2, alpha: 1))
 }
 
 /// With no menu bar icon, a window behind others is found again only through
@@ -37,7 +34,7 @@ final class LookStore: ObservableObject {
         didSet { UserDefaults.standard.set(look.rawValue, forKey: "look"); look.apply() }
     }
     @Published var size: SettingsKit.Size {
-        willSet { TextSize.factor = newValue.text() }   // before the views are drawn again
+        willSet { Paint.size = newValue }   // before the views are drawn again
         didSet { UserDefaults.standard.set(size.rawValue, forKey: "textSize") }
     }
 
@@ -45,21 +42,20 @@ final class LookStore: ObservableObject {
         let d = UserDefaults.standard
         look = d.string(forKey: "look").flatMap(SettingsKit.Look.init) ?? .system
         size = d.string(forKey: "textSize").flatMap(SettingsKit.Size.init) ?? .medium
-        TextSize.factor = size.text()
+        Paint.size = size
     }
 }
 
-/// How much larger or smaller everything is drawn. `12.pt` is 12 points at medium.
-enum TextSize { nonisolated(unsafe) static var factor: CGFloat = 1 }
-extension Int { var pt: CGFloat { CGFloat(self) * TextSize.factor } }
-extension Double { var pt: CGFloat { CGFloat(self) * TextSize.factor } }
+/// `12.pt` is 12 points of room at medium, and follows the text size chosen. Words use `Paint.font`.
+extension Int { var pt: CGFloat { Paint.s(CGFloat(self)) } }
+extension Double { var pt: CGFloat { Paint.s(CGFloat(self)) } }
 
 /// Draws its content again from the start when the size changes, since every
 /// measurement is read while drawing.
 struct Scaled<Content: View>: View {
     @ObservedObject private var store = LookStore.shared
     @ViewBuilder var content: () -> Content
-    var body: some View { content().id(store.size).environment(\.settingsKitScale, TextSize.factor) }
+    var body: some View { content().id(store.size).environment(\.settingsKitScale, store.size.text()).tint(Paint.app) }
 }
 
 enum Sizes {
@@ -88,69 +84,6 @@ enum Sizes {
     }
 }
 
-/// A quiet button: its words, and a shade under the pointer.
-struct FlatButton: ButtonStyle {
-    var tint: Color = .primary
-    var rest = 0.0
-    func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration, tint: tint, rest: rest) }
-    private struct Face: View {
-        let configuration: ButtonStyle.Configuration
-        let tint: Color, rest: Double
-        @State private var over = false
-        @Environment(\.isEnabled) private var enabled
-        var body: some View {
-            configuration.label
-                .font(.system(size: 12.5.pt, weight: .medium))
-                .foregroundStyle(enabled ? tint : Color.secondary.opacity(0.5))
-                .padding(.horizontal, 8.pt).frame(height: 26.pt)
-                .background(RoundedRectangle(cornerRadius: 6.pt).fill(tint.opacity(!enabled ? 0 : configuration.isPressed ? 0.24 : over ? 0.12 : rest)))
-                .contentShape(Rectangle())
-                .fixedSize()
-                .onHover { over = $0 }
-                .scaleEffect(configuration.isPressed && !KitMotion.still ? 0.97 : 1)
-                .animation(KitMotion.fast, value: over)
-        }
-    }
-}
-
-/// The one press that does the work.
-struct MainButton: ButtonStyle {
-    @Environment(\.isEnabled) private var enabled
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 13.pt, weight: .semibold))
-            .foregroundStyle(enabled ? Color.white : Color.secondary)
-            .padding(.horizontal, 16.pt).frame(height: 32.pt)
-            .background(RoundedRectangle(cornerRadius: 7.pt).fill(enabled ? Color.accentColor.opacity(configuration.isPressed ? 0.8 : 1) : Color.primary.opacity(0.08)))
-            .contentShape(Rectangle())
-            .fixedSize()
-    }
-}
-
-/// A few choices side by side, one of them lit.
-struct Segments<Value: Equatable>: View {
-    let options: [(String, Value)]
-    let chosen: Value
-    let pick: (Value) -> Void
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(options, id: \.0) { name, value in
-                Button { pick(value) } label: {
-                    Text(name).font(.system(size: 12.5.pt, weight: chosen == value ? .medium : .regular))
-                        .foregroundStyle(chosen == value ? Color.primary : Color.secondary)
-                        .padding(.horizontal, 11.pt).frame(height: 24.pt)
-                        .background(RoundedRectangle(cornerRadius: 6.pt).fill(chosen == value ? Theme.lit : .clear).shadow(color: .black.opacity(chosen == value ? 0.18 : 0), radius: 1.5, y: 1))
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(chosen == value ? .isSelected : [])
-            }
-        }
-        .padding(2.pt)
-        .background(RoundedRectangle(cornerRadius: 8.pt).fill(Color.primary.opacity(0.06)))
-    }
-}
-
 /// A tick that draws itself once when a file is saved.
 struct Tick: View {
     @State private var drawn: CGFloat = 0
@@ -161,33 +94,9 @@ struct Tick: View {
             p.addLine(to: CGPoint(x: 12.pt, y: 3.pt))
         }
         .trim(from: 0, to: KitMotion.still ? 1 : drawn)
-        .stroke(Theme.green, style: StrokeStyle(lineWidth: 2.pt, lineCap: .round, lineJoin: .round))
+        .stroke(Paint.green, style: StrokeStyle(lineWidth: 2.pt, lineCap: .round, lineJoin: .round))
         .frame(width: 14.pt, height: 13.pt)
         .onAppear { withAnimation(.easeOut(duration: 0.4)) { drawn = 1 } }
         .accessibilityLabel("Saved")
-    }
-}
-
-/// An icon alone, with its words for the pointer and for VoiceOver.
-struct IconButton: View {
-    let symbol: String
-    let label: String
-    var tint: Color = .secondary
-    let act: () -> Void
-    @State private var over = false
-
-    var body: some View {
-        Button(action: act) {
-            Image(systemName: symbol)
-                .font(.system(size: 11.5.pt, weight: .semibold))
-                .foregroundStyle(over ? Color.primary : tint)
-                .frame(width: 24.pt, height: 22.pt)
-                .background(RoundedRectangle(cornerRadius: 6.pt).fill(Color.primary.opacity(over ? 0.12 : 0)))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(KitPressStyle())
-        .onHover { over = $0 }
-        .help(label)
-        .accessibilityLabel(label)
     }
 }

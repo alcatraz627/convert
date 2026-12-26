@@ -81,6 +81,11 @@ enum Keys {
         // A field being typed in keeps its keys.
         if event.window?.firstResponder is NSTextView { return false }
         let command = event.modifierFlags.contains(.command)
+        // Under Settings the files keep still.
+        if WindowPlace.shared.showing {
+            if event.keyCode == 53 { WindowPlace.shared.showing = false; return true }
+            return false
+        }
         let plain = event.modifierFlags.intersection([.command, .control, .option]).isEmpty
         let key = event.charactersIgnoringModifiers ?? "", saved = store.items.flatMap(\.saved)
         if command {

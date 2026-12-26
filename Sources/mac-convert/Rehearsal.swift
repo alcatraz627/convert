@@ -11,13 +11,15 @@ import WebKit
 /// `settle`, `save`, `saved`, `close`, `fix`, `select n`, `side before|after`, `place downloads|beside|fresh`,
 /// `sheet name`, `without sheet`, `settings page`, `window w,h`, `look dark|light`,
 /// `textsize small|medium|large`, `board-png path`, `gone path`, `past`,
-/// `web` (the words of the web page on show, which is not drawn while the window is covered).
+/// `web` (the words of the web page on show, which is not drawn while the window is covered),
+/// `webshot name` (that page alone, drawn by itself).
 @MainActor
 enum Rehearsal {
     static func run(into dir: String, steps: String) -> Int32 {
         setvbuf(stdout, nil, _IOLBF, 0)
         NSApplication.shared.setActivationPolicy(.prohibited)
         Dock.register()
+        Theme.start()
         // What this run changes on screen is put back afterwards.
         let kept = ["look", "textSize", "settings.last", "settings.search", DockPresence.switcherKey]
         let domain = Bundle.main.bundleIdentifier ?? ProcessInfo.processInfo.processName
@@ -38,7 +40,7 @@ enum Rehearsal {
             choose: { _ in print("  -> the file chooser would open") },
             pasteFolder: { pasted },
             folder: { print("  -> the folder chooser would open"); return pasted },
-            settings: { print("  -> Settings would open") })
+            settings: { WindowPlace.shared.showing = true })
         // Downloads and the Trash of a rehearsal are folders of its own.
         store.downloads = URL(fileURLWithPath: dir).appendingPathComponent("Downloads")
         store.desktop = URL(fileURLWithPath: dir).appendingPathComponent("Desktop")
@@ -47,8 +49,7 @@ enum Rehearsal {
         store.toTrash = { try FileManager.default.moveItem(at: $0, to: trash.appendingPathComponent($0.lastPathComponent)); print("  -> \($0.lastPathComponent) to the Trash") }
         store.forgetAll()
 
-        var w = KitRehearsal.stage(Scaled { MainView(store: store, actions: actions) }, AppDelegate.size)
-        let main = w
+        let w = KitRehearsal.stage(Scaled { MainView(store: store, actions: actions) }, AppDelegate.size)
         let play = KitRehearsal(into: dir) { w }
         play.onKey = { Keys.handle($0, store: store, actions: actions) }
         func until(_ limit: Double, _ done: () -> Bool) {
@@ -108,10 +109,21 @@ enum Rehearsal {
             until(10) { said != nil }
             print("  -> \((said ?? "no answer").replacingOccurrences(of: "\n", with: " "))")
         }
+        // A web page draws itself for this, covered window or not.
+        play.own["webshot"] = { name in
+            func find(_ v: NSView) -> WKWebView? { (v as? WKWebView) ?? v.subviews.lazy.compactMap(find).first }
+            guard let page = w.contentView.flatMap(find) else { print("  -> no web page"); return }
+            var done = false
+            page.takeSnapshot(with: nil) { image, _ in
+                if let bits = image?.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:)) { try? bits.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir).appendingPathComponent(name + ".png")) }
+                done = true
+            }
+            until(10) { done }
+        }
         play.own["past"] = { _ in if let past = store.recent.first { store.again(past) } else { print("  -> nothing was done before") } }
         play.own["settings"] = { page in
-            WindowPlace.shared.id = page
-            if w === main { w = KitRehearsal.stage(Scaled { SettingsView(store: store, actions: actions) }, NSSize(width: 660, height: 560)) }
+            if !page.isEmpty { WindowPlace.shared.id = page }
+            WindowPlace.shared.showing = page != "off"
         }
         play.own["look"] = { if let look = SettingsKit.Look(rawValue: $0) { LookStore.shared.look = look } }
         play.own["textsize"] = { if let size = SettingsKit.Size(rawValue: $0) { LookStore.shared.size = size } }

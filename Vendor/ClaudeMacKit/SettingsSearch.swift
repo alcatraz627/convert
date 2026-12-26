@@ -213,7 +213,7 @@ extension SettingsKit {
                     }
                     .padding(.horizontal, 8 * k).padding(.vertical, 4 * k)
                     .background(RoundedRectangle(cornerRadius: 7 * k, style: .continuous)
-                        .fill(on ? Color.accentColor.opacity(0.25) : Color.primary.opacity(over == i ? 0.07 : 0)))
+                        .fill(on ? SettingsKit.accent.opacity(0.25) : Color.primary.opacity(over == i ? 0.07 : 0)))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -259,7 +259,7 @@ extension SettingsKit {
                     }
                     .lineLimit(1).fixedSize()
                     .padding(.horizontal, 10 * k).padding(.vertical, 4.5 * k)
-                    .background(Capsule().fill(on ? Color.accentColor : Color.primary.opacity(over == i ? 0.12 : 0.06)))
+                    .background(Capsule().fill(on ? SettingsKit.accent : Color.primary.opacity(over == i ? 0.12 : 0.06)))
                     .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
@@ -317,7 +317,7 @@ extension SettingsKit {
         @Environment(\.settingsKitScale) private var k
         func body(content: Content) -> some View {
             content.id(id).background(
-                RoundedRectangle(cornerRadius: 6 * k, style: .continuous).fill(Color.accentColor.opacity(lit == id ? 0.22 : 0))
+                RoundedRectangle(cornerRadius: 6 * k, style: .continuous).fill(SettingsKit.accent.opacity(lit == id ? 0.22 : 0))
                     .padding(-5 * k).animation(SettingsKit.fast, value: lit))
         }
     }

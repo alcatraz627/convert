@@ -8,7 +8,6 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let store = Store()
     private var window: NSWindow?
-    private var settings: NSWindow?
     private var first: [URL]
     private var keys: Any?
     /// `MAC_CONVERT_UNSEEN=<seconds>`: the real app for a test, its window under the
@@ -22,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppMenu.install(appName: "mac-convert", settings: (self, #selector(openSettings)))
+        Theme.start()
         LookStore.shared.look.apply()
         if !first.isEmpty { store.add(first); first = [] }
         store.load()
@@ -57,12 +57,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return true
     }
 
-    /// The Settings window, over the main one.
+    /// Settings, in the window's own place. The same key gives the window back.
     @objc func openSettings() {
-        WindowPlace.shared.openSettings()
-        if settings == nil { settings = make(Scaled { [store] in SettingsView(store: store, actions: .live) }, "mac-convert Settings", NSSize(width: 660, height: 560), kept: "settings") }
-        guard Self.unseen == nil else { return }
-        settings?.makeKeyAndOrderFront(nil)
+        WindowPlace.shared.showing.toggle()
+        if WindowPlace.shared.showing { show() }
     }
 
     private func make<V: View>(_ view: V, _ title: String, _ size: NSSize, kept: String) -> NSWindow {
@@ -102,10 +100,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool { sender !== window || !store.saving || confirmStop() }
-    func windowWillClose(_ notification: Notification) {
-        // Settings alone is no reason to stay.
-        if notification.object as? NSWindow === window { settings?.close() }
-    }
 
     private func confirmStop() -> Bool {
         let ask = NSAlert()

@@ -10,27 +10,31 @@ struct SidePanel: View {
         if let item = store.item {
             VStack(spacing: 0) {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 18.pt) {
+                    VStack(alignment: .leading, spacing: 20.pt) {
                         targets(item)
                         if store.offer(item) != nil { settings(item) }
                     }
-                    .padding(.horizontal, 16.pt).padding(.vertical, 14.pt)
+                    .padding(.horizontal, 14.pt).padding(.vertical, 16.pt)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .scrollIndicatorsFlash(trigger: store.choices[item.family]?.to)
                 // What a person has to know before saving never scrolls away.
                 if store.offer(item) != nil, let line = store.command(item.id) {
-                    Divider()
-                    VStack(alignment: .leading, spacing: 10.pt) {
+                    Rectangle().fill(Paint.line).frame(height: 1)
+                    VStack(alignment: .leading, spacing: 12.pt) {
                         changes(item)
-                        Button { actions.copy(line) } label: { Label("Copy command", systemImage: "doc.on.doc") }
-                            .buttonStyle(FlatButton(tint: .secondary)).help(line).padding(.leading, -8.pt)
+                        KitCommandBox(line, shown: short(line, item), lines: 3, copy: actions.copy)
                     }
-                    .padding(.horizontal, 16.pt).padding(.top, 12.pt).padding(.bottom, 8.pt)
+                    .padding(14.pt)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }
+    }
+
+    /// The line with the file by its name alone, and the home folder as a tilde.
+    private func short(_ line: String, _ item: Item) -> String {
+        line.replacingOccurrences(of: Shell.line([item.url.path]), with: Shell.line([item.name])).replacingOccurrences(of: NSHomeDirectory() + "/", with: "~/")
     }
 
     // MARK: What it becomes
@@ -38,38 +42,50 @@ struct SidePanel: View {
     private func targets(_ item: Item) -> some View {
         let list = store.targets(item.family), n = store.items(item.family).filter { !store.cannot($0) }.count
         return section("Turn \(n > 1 ? item.family.words(n) : "it") into") {
-            VStack(spacing: 1.pt) {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8.pt), GridItem(.flexible())], spacing: 8.pt) {
                 ForEach(Array(list.enumerated()), id: \.element) { i, to in
                     let on = store.choices[item.family]?.to == to
                     let same = store.items(item.family).allSatisfy { store.catalog.format($0.url) == to }
-                    Pick(on: on, title: same ? "\(Names.format(to)), smaller" : Names.format(to) + (item.family == .video && ["m4a", "mp3", "wav"].contains(to) ? ", sound only" : ""),
-                         aside: on ? item.made.map { Sizes.words($0.bytes) } : store.lastPick(item.family) == to ? "last time" : nil) {
+                    let silent = item.family == .video && Formats.symbol(to) == "waveform"
+                    Pick(id: to, key: i < 9 ? i + 1 : nil, on: on, name: Names.format(to),
+                         under: on ? item.made.map { Sizes.words($0.bytes) } : store.lastPick(item.family) == to ? "Last time" : same ? "Smaller" : silent ? "Sound only" : item.family == .picture && to == "gif" ? "256 colours" : Formats.purpose(to)) {
                         store.pick(item.family, to)
                     }
-                    .help(i < 9 ? "Key \(i + 1)" : "")
                     .disabled(store.saving)
                 }
             }
-            .padding(.horizontal, -8.pt)
         }
     }
 
+    /// One format to press, with the key that does the same while the pointer is on it.
     private struct Pick: View {
-        let on: Bool, title: String, aside: String?, act: () -> Void
+        let id: String, key: Int?, on: Bool, name: String, under: String?, act: () -> Void
         @State private var over = false
+        @Environment(\.isEnabled) private var enabled
         var body: some View {
+            let shape = RoundedRectangle(cornerRadius: 9.pt, style: .continuous)
             Button(action: act) {
-                HStack {
-                    Text(title).font(.system(size: 13.pt, weight: on ? .semibold : .regular)).lineLimit(1)
-                    Spacer(minLength: 4.pt)
-                    if let aside { Text(aside).font(.system(size: 12.pt)).foregroundStyle(.secondary).monospacedDigit().fixedSize() }
+                HStack(spacing: 8.pt) {
+                    FormatMark(id: id, tall: 28)
+                    VStack(alignment: .leading, spacing: 1.pt) {
+                        Text(name).font(Paint.font(13, .semibold)).foregroundStyle(Paint.ink)
+                        if let under { Text(under).font(Paint.font(11.5)).foregroundStyle(on ? Paint.app : Paint.ink3).monospacedDigit() }
+                    }
+                    .lineLimit(1)
+                    Spacer(minLength: 0)
                 }
-                .padding(.horizontal, 8.pt).frame(height: 27.pt)
-                .background(RoundedRectangle(cornerRadius: 6.pt).fill(on ? Color.accentColor.opacity(0.2) : Color.primary.opacity(over ? 0.06 : 0)))
+                .padding(.horizontal, 9.pt).frame(height: 48.pt)
+                .background(shape.fill(Paint.raised))
+                .overlay(shape.fill(on ? Paint.app.opacity(0.12) : over ? Paint.hover : .clear))
+                .overlay(shape.strokeBorder(on ? Paint.app : Paint.line, lineWidth: on ? 1.5 : 1))
+                .overlay(alignment: .topTrailing) { if over, !on, enabled, let key { Text("\(key)").font(Paint.font(10.5, .medium)).foregroundStyle(Paint.ink3).monospacedDigit().padding(.top, 5.pt).padding(.trailing, 7.pt) } }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain).onHover { over = $0 }
-            .accessibilityAddTraits(on ? .isSelected : [])
+            .buttonStyle(KitPressStyle(depth: 0.98)).onHover { over = $0 }
+            .opacity(enabled ? 1 : 0.55)
+            .animation(KitMotion.fast, value: on).animation(KitMotion.fast, value: over)
+            .help(key.map { "Key \($0)" } ?? "")
+            .accessibilityLabel(name).accessibilityAddTraits(on ? .isSelected : [])
         }
     }
 
@@ -81,37 +97,34 @@ struct SidePanel: View {
         if flags.contains("--max-bytes") { SizeLimit(store: store, family: family, same: store.offer(item)!.sameKind) }
         if flags.contains("--sheet"), sheets.count > 1 {
             section("Sheets") {
-                ForEach(sheets, id: \.name) { s in
-                    Toggle(isOn: Binding(get: { !item.without.contains(s.name) }, set: { _ in store.toggle(sheet: s.name) })) {
-                        HStack { Text(s.name).lineLimit(1).truncationMode(.middle); Spacer(minLength: 4.pt); Text(s.rows == 1 ? "1 row" : "\(s.rows) rows").foregroundStyle(.secondary).monospacedDigit().fixedSize() }
-                            .font(.system(size: 13.pt)).frame(maxWidth: .infinity)
+                VStack(spacing: 0) {
+                    ForEach(sheets, id: \.name) { s in
+                        KitCheck(s.name, note: s.rows == 1 ? "1 row" : "\(s.rows.formatted()) rows", on: !item.without.contains(s.name)) { store.toggle(sheet: s.name) }
                     }
-                    .toggleStyle(.checkbox)
                 }
             }
         }
         if flags.contains("--text") {
             section("Numbers") {
-                radio("As numbers", value(family, "--text") == nil) { store.set(family, "--text", nil) }
-                radio("As they are written", value(family, "--text") != nil) { store.set(family, "--text", "on") }
+                VStack(spacing: 0) {
+                    radio("As numbers", value(family, "--text") == nil) { store.set(family, "--text", nil) }
+                    radio("As they are written", value(family, "--text") != nil) { store.set(family, "--text", "on") }
+                }
             }
         }
         if flags.contains("--max-side"), !flags.contains("--max-bytes") {
             section("Longest side") {
-                let now = value(family, "--max-side")
-                if store.choices[family]?.to == "gif" {
-                    ForEach(["1280", nil, "480", "320"], id: \.self) { n in radio(n.map { "\($0) px" } ?? "640 px, usual", now == n) { store.set(family, "--max-side", n) } }
-                } else {
-                    if !(store.offer(item)?.sameKind ?? false) { radio("As it is", now == nil) { store.set(family, "--max-side", nil) } }
-                    ForEach(["1920", "1280", "720", "480"], id: \.self) { n in radio("\(n) px", now == n) { store.set(family, "--max-side", n) } }
+                let now = value(family, "--max-side"), moving = store.choices[family]?.to == "gif", same = store.offer(item)?.sameKind ?? false
+                VStack(spacing: 0) {
+                    ForEach(moving ? ["1280", nil, "480", "320"] : (same ? [] : [nil]) + ["1920", "1280", "720", "480"], id: \.self) { n in
+                        radio(n.map { "\($0) px" } ?? (moving ? "640 px" : "As it is"), note: n == nil && moving ? "Usual" : nil, now == n) { store.set(family, "--max-side", n) }
+                    }
                 }
             }
         }
         if flags.contains("--page"), let pages = item.made?.report.info.pages ?? nil, pages > 1 {
             let page = value(family, "--page").flatMap(Int.init) ?? 1
-            section("Page") {
-                Stepper(value: Binding(get: { page }, set: { store.set(family, "--page", $0 == 1 ? nil : String($0)) }), in: 1...pages) { Text("\(page) of \(pages)").font(.system(size: 13.pt)).monospacedDigit() }
-            }
+            section("Page") { KitStepper("\(page) of \(pages)", value: page, in: 1...pages) { store.set(family, "--page", $0 == 1 ? nil : String($0)) }.disabled(store.saving) }
         }
         // Where pictures go follows from where the file is saved.
         let shown: Set<String> = ["--media", "--max-bytes", "--sheet", "--all-sheets", "--text", "--max-side", "--page"]
@@ -120,7 +133,7 @@ struct SidePanel: View {
     }
 
     private func value(_ family: Family, _ flag: String) -> String? { store.choices[family]?.values[flag] }
-    private func radio(_ title: String, _ on: Bool, _ act: @escaping () -> Void) -> some View { Radio(title: title, on: on, act: act).disabled(store.saving) }
+    private func radio(_ title: String, note: String? = nil, _ on: Bool, _ act: @escaping () -> Void) -> some View { KitRadio(title, note: note, on: on, act: act).disabled(store.saving) }
 
     // MARK: What changes
 
@@ -140,23 +153,23 @@ struct SidePanel: View {
         }
     }
     private func lines(_ item: Item, _ report: Report, _ list: [Report.Change]) -> some View {
-        VStack(alignment: .leading, spacing: 6.pt) {
-                if list.isEmpty {
-                    mark("checkmark", Theme.green, item.family == .table || report.fidelity == "faithful" ? "Nothing changes" : "Nothing you would notice")
-                }
-                ForEach(list, id: \.text) { change in mark(Changed.loud(change) ? "exclamationmark.triangle.fill" : "exclamationmark.triangle", Changed.loud(change) ? Theme.red : Theme.amber, change.text) }
+        VStack(alignment: .leading, spacing: 7.pt) {
+            if list.isEmpty {
+                mark("checkmark.circle.fill", Paint.green, item.family == .table || report.fidelity == "faithful" ? "Nothing changes" : "Nothing you would notice")
+            }
+            ForEach(list, id: \.text) { change in mark(Changed.loud(change) ? "exclamationmark.triangle.fill" : "circle.lefthalf.filled", Changed.loud(change) ? Paint.bad : Paint.amber, change.text) }
         }
     }
     private func mark(_ symbol: String, _ tint: Color, _ words: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 7.pt) {
-            Image(systemName: symbol).font(.system(size: 11.pt)).foregroundStyle(tint).frame(width: 14.pt)
-            Text(words).font(.system(size: 13.pt)).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+        HStack(alignment: .firstTextBaseline, spacing: 8.pt) {
+            Image(systemName: symbol).font(Paint.font(11.5)).foregroundStyle(tint).frame(width: 14.pt)
+            Text(words).font(Paint.font(12.5)).foregroundStyle(Paint.ink).lineSpacing(Paint.t(2)).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
         }
     }
 
     private func section<C: View>(_ title: String, @ViewBuilder _ inside: () -> C) -> some View {
-        VStack(alignment: .leading, spacing: 7.pt) {
-            Text(title).font(.system(size: 12.5.pt, weight: .semibold)).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 8.pt) {
+            KitHead(title)
             inside()
         }
     }
@@ -169,44 +182,29 @@ enum Changed {
     }
 }
 
-struct Radio: View {
-    let title: String, on: Bool, act: () -> Void
-    var body: some View {
-        Button(action: act) {
-            HStack(spacing: 8.pt) {
-                ZStack {
-                    Circle().strokeBorder(on ? Color.accentColor : Color.primary.opacity(0.3), lineWidth: (on ? 5 : 1.3).pt).frame(width: 15.pt, height: 15.pt)
-                }
-                Text(title).font(.system(size: 13.pt))
-                Spacer(minLength: 0)
-            }
-            .frame(height: 22.pt).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
-    }
-}
-
 /// "The form says under 500 KB."
 private struct SizeLimit: View {
     @ObservedObject var store: Store
     let family: Family
     let same: Bool
     @State private var own = ""
-    @FocusState private var typing: Bool
+    @State private var typing = false
 
     var body: some View {
         let now = store.choices[family]?.values["--max-bytes"].flatMap(Int.init), usual = [500_000, 1_000_000]
-        VStack(alignment: .leading, spacing: 7.pt) {
-            Text("Size").font(.system(size: 12.5.pt, weight: .semibold)).foregroundStyle(.secondary)
-            if !same { Radio(title: "Full size", on: now == nil) { store.set(family, "--max-bytes", nil) } }
-            ForEach(usual, id: \.self) { n in Radio(title: "Under \(Sizes.words(Int64(n)))", on: now == n) { store.set(family, "--max-bytes", String(n)) } }
-            HStack(spacing: 6.pt) {
-                Radio(title: "Under", on: now.map { !usual.contains($0) } ?? false) { typing = true; pass() }.fixedSize()
-                TextField("200", text: $own).textFieldStyle(.roundedBorder).font(.system(size: 13.pt)).multilineTextAlignment(.trailing).frame(width: 66.pt).focused($typing)
-                    .onSubmit { pass(); typing = false }
-                    .onChange(of: own) { _, text in let digits = text.filter(\.isNumber); if digits != text || digits.count > 7 { own = String(digits.prefix(7)) }; if typing { store.typed = pass } }
-                    .accessibilityLabel("Under, in KB")
-                Text("KB").font(.system(size: 13.pt)).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 8.pt) {
+            KitHead("Size")
+            VStack(alignment: .leading, spacing: 0) {
+                if !same { KitRadio("Full size", on: now == nil) { store.set(family, "--max-bytes", nil) } }
+                ForEach(usual, id: \.self) { n in KitRadio("Under \(Sizes.words(Int64(n)))", on: now == n) { store.set(family, "--max-bytes", String(n)) } }
+                HStack(spacing: 8.pt) {
+                    KitRadio("Under", on: now.map { !usual.contains($0) } ?? false) { if own.isEmpty { own = "200" }; pass() }.fixedSize()
+                    KitField("200", text: $own, right: true, typing: { typing = $0 }, send: pass) { Text("KB").font(Paint.font(12)).foregroundStyle(Paint.ink3) }
+                        .frame(width: 96.pt)
+                        .onChange(of: own) { _, text in let digits = text.filter(\.isNumber); if digits != text || digits.count > 7 { own = String(digits.prefix(7)) }; if typing { store.typed = pass } }
+                        .accessibilityLabel("Under, in KB")
+                }
+                .padding(.top, 3.pt)
             }
             // Fitting a size takes a few seconds, so it waits for the typing to end.
             .task(id: own) { guard typing else { return }; try? await Task.sleep(for: .seconds(0.7)); if !Task.isCancelled { pass() } }
@@ -236,24 +234,25 @@ private struct MoreSettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8.pt) {
             Button { open.toggle() } label: {
-                HStack(spacing: 5.pt) {
-                    Text("More").font(.system(size: 12.5.pt, weight: .semibold)).foregroundStyle(.secondary)
-                    Image(systemName: "chevron.right").font(.system(size: 9.pt, weight: .bold)).foregroundStyle(.secondary).rotationEffect(.degrees(open ? 90 : 0))
+                HStack(spacing: 6.pt) {
+                    KitHead("More settings")
+                    Image(systemName: "chevron.right").font(Paint.font(9, .bold)).foregroundStyle(Paint.ink3).rotationEffect(.degrees(open ? 90 : 0))
                     Spacer()
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain).accessibilityValue(open ? "Open" : "Closed")
             if open {
-                ForEach(settings, id: \.flag) { s in
-                    if s.type == "bool" {
-                        Toggle(isOn: Binding(get: { value(s) != nil }, set: { store.set(family, s.flag, $0 ? "on" : nil) })) { Text(s.label).font(.system(size: 13.pt)) }
-                            .toggleStyle(.checkbox).help(s.flag)
-                    } else {
-                        HStack(spacing: 6.pt) {
-                            Text(s.label).font(.system(size: 13.pt)).help(s.flag)
-                            Spacer(minLength: 4.pt)
-                            TypedField(store: store, setting: s, start: value(s) ?? "") { store.set(family, s.flag, $0.isEmpty ? nil : $0) }
+                VStack(alignment: .leading, spacing: 4.pt) {
+                    ForEach(settings, id: \.flag) { s in
+                        if s.type == "bool" {
+                            KitCheck(s.label, on: value(s) != nil) { store.set(family, s.flag, value(s) == nil ? "on" : nil) }.help(s.flag)
+                        } else {
+                            HStack(spacing: 8.pt) {
+                                Text(s.label).font(Paint.font(13)).foregroundStyle(Paint.ink2).help(s.flag)
+                                Spacer(minLength: 4.pt)
+                                TypedField(store: store, setting: s, start: value(s) ?? "") { store.set(family, s.flag, $0.isEmpty ? nil : $0) }
+                            }
                         }
                     }
                 }
@@ -274,11 +273,10 @@ private struct TypedField: View {
     @State private var text = ""
 
     var body: some View {
-        TextField(setting.standard ?? "", text: $text)
-            .textFieldStyle(.roundedBorder).font(.system(size: 13.pt)).frame(width: 84.pt)
+        KitField(setting.standard ?? "", text: $text, right: setting.type == "int", send: pass) { EmptyView() }
+            .frame(width: 92.pt)
             .onAppear { text = start }
             .onChange(of: start) { _, s in text = s }
-            .onSubmit { pass() }
             .onChange(of: text) { _, now in if now != start { store.typed = pass } }
             .task(id: text) { try? await Task.sleep(for: .seconds(0.7)); if !Task.isCancelled { pass() } }
             .accessibilityLabel(setting.label)

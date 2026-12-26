@@ -1,39 +1,34 @@
 import ClaudeMacKit
 import SwiftUI
 
-/// Which page the Settings window is on.
+/// Whether Settings is over the window, and on which page.
 @MainActor
 final class WindowPlace: ObservableObject {
     static let shared = WindowPlace()
+    @Published var showing = false
     @Published var id = "general"
-    func openSettings() {
-        if !SettingsView.settings.contains(where: { $0.id == id }) { id = SettingsKit.settingsPage(in: SettingsView.settings) }
-    }
 }
 
-/// The Settings window: the banner, then General, Commands, Keys and About.
-struct SettingsView: View {
+/// Settings, in the window's own place: the family's sidebar and banner, and a page for each part.
+struct SettingsRoom: View {
     @ObservedObject var store: Store
     let actions: Actions
     @ObservedObject private var place = WindowPlace.shared
     @ObservedObject private var looks = LookStore.shared
+    @AppStorage(DockPresence.switcherKey) private var inSwitcher = Dock.onByDefault
 
-    static let tabs: [SettingsKit.Page] = [
-        .init("about", "About", "info.circle", Theme.indigo),
-    ]
-    static let settings: [SettingsKit.Page] = [
+    static let pages: [SettingsKit.Page] = [
         .init("general", "General", "gearshape.fill", .gray),
-        .init("commands", "Commands", "terminal.fill", Theme.teal),
-        .init("keys", "Keys", "keyboard.fill", Theme.indigo),
+        .init("commands", "Commands", "terminal.fill", Paint.solid(Paint.teal)),
+        .init("keys", "Keys", "keyboard.fill", .indigo),
+        .init("about", "About", "info.circle.fill", .blue),
     ]
     static let search = SettingsKit.Search([
         .init("dock", "Show in Dock and app switcher", page: "general", words: "cmd tab icon"),
-        .init("theme", "Theme", page: "general", words: "dark light appearance"),
-        .init("size", "Text size", page: "general", words: "larger smaller zoom"),
         .init("recent", "Recent", page: "general", words: "history forget clear jobs"),
         .init("commands", "Commands", page: "commands", words: "zconvert zdoconvert zmedia version path"),
         .init("keys", "Keys", page: "keys", words: "shortcut keyboard"),
-    ], pages: settings, kept: "settings.search")
+    ], pages: pages)
 
     static let facts = SettingsKit.Facts(
         name: "mac-convert", line: "A file in, the kind you need out",
@@ -44,122 +39,113 @@ struct SettingsView: View {
                  .init("Settings", "gearshape", "~/Library/Preferences/dev.mac-convert.window.plist")])
 
     var body: some View {
-        VStack(spacing: 0) {
-            SettingsKit.TopBar(Self.facts, state: store.stateLine, tone: tone, tabs: Self.tabs, settings: Self.settings,
-                               place: $place.id, look: $looks.look, size: $looks.size, search: Self.search,
-                               icon: { Image(nsImage: IconArt.image(128)).resizable().accessibilityHidden(true) },
-                               back: { PressBanner(busy: store.working) })
-            content.id(place.id).transition(.opacity).finds(Self.search)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        SettingsKit.Shell(Self.facts, pages: Self.pages, chosen: $place.id, look: $looks.look, size: $looks.size, search: Self.search,
+                          icon: { icon }, back: { PressBanner(busy: store.working) }) { id in
+            switch id {
+            case "about": SettingsKit.About(Self.facts, icon: { icon }, back: { PressBanner(busy: store.working) }, checker: { EmptyView() })
+            case "commands": sheet { commands }
+            case "keys": sheet { keys }
+            default: sheet { general }
+            }
         }
-        .animation(KitMotion.fast, value: place.id)
-        .ignoresSafeArea(.container, edges: .top)
-        .background(VisualEffect(material: .underWindowBackground).ignoresSafeArea())
-        .frame(minWidth: 580.pt, idealWidth: 660.pt, minHeight: 500.pt, idealHeight: 560.pt)
-    }
-
-    private var tone: Color? {
-        if store.loaded, store.catalog.isEmpty { return Theme.red }
-        if store.working { return Theme.teal }
-        return store.finished ? Theme.green : nil
-    }
-
-    @ViewBuilder private var content: some View {
-        switch place.id {
-        case "commands": page { CommandsPage(store: store, actions: actions) }
-        case "keys": page { KeysPage() }
-        case "about":
-            SettingsKit.About(Self.facts, icon: { Image(nsImage: IconArt.image(256)).resizable() }, back: { Color.clear }, checker: { EmptyView() })
-        default: page { GeneralPage(looks: looks, store: store) }
+        .overlay(alignment: .topTrailing) {
+            Button { place.showing = false } label: { Text("Done") }.buttonStyle(KitButton(.soft)).help("Esc").padding(.top, 13.pt).padding(.trailing, 16.pt)
         }
+        .background(Paint.ground)
     }
+    private var icon: some View { Image(nsImage: IconArt.image(256)).resizable().accessibilityHidden(true) }
 
-    private func page<C: View>(@ViewBuilder _ inside: () -> C) -> some View {
+    private func sheet<C: View>(@ViewBuilder _ inside: () -> C) -> some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12.pt) { inside() }
-                .padding(.horizontal, 20.pt).padding(.vertical, 12.pt)
-                .frame(maxWidth: .infinity, alignment: .topLeading)
+            VStack(alignment: .leading, spacing: 20.pt) { inside() }
+                .padding(.horizontal, 20.pt).padding(.top, 14.pt).padding(.bottom, 24.pt)
+                .frame(maxWidth: 680.pt, alignment: .topLeading).frame(maxWidth: .infinity, alignment: .topLeading)
         }
     }
-}
 
-struct GeneralPage: View {
-    @ObservedObject var looks: LookStore
-    @ObservedObject var store: Store
-    @AppStorage(DockPresence.switcherKey) private var inSwitcher = Dock.onByDefault
+    // MARK: General
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12.pt) {
-            row("Theme") { SettingsKit.LookPicker($looks.look) }.setting("theme")
-            row("Text size") { SettingsKit.SizePicker($looks.size) }.setting("size")
-            row("Show in Dock and app switcher") {
+    @ViewBuilder private var general: some View {
+        KitSettings("The window") {
+            KitSetting("Show in Dock and app switcher") {
                 Toggle("Show in Dock and app switcher", isOn: Binding(get: { inSwitcher }, set: { inSwitcher = $0; DockPresence.apply() }))
                     .toggleStyle(.switch).labelsHidden().controlSize(.small)
             }
             .setting("dock")
-            row("Recent") {
-                Text(store.recent.isEmpty ? "None" : store.recent.count == 1 ? "1 job" : "\(store.recent.count) jobs").font(.system(size: 12.pt)).foregroundStyle(.secondary).monospacedDigit()
-                Button { store.forgetAll() } label: { Text("Forget all") }.buttonStyle(FlatButton()).disabled(store.recent.isEmpty)
+        }
+        VStack(alignment: .leading, spacing: 7.pt) {
+            HStack {
+                KitHead("Recent").padding(.leading, 2.pt)
+                Spacer()
+                Button { store.forgetAll() } label: { Text("Forget all") }.buttonStyle(KitButton(over: Paint.bad, small: true)).disabled(store.recent.isEmpty)
             }
-            .setting("recent")
+            if store.recent.isEmpty {
+                KitEmpty("clock", "Nothing converted yet").frame(maxWidth: .infinity).modifier(KitCard())
+            } else {
+                KitSettings {
+                    ForEach(store.recent) { past in
+                        HStack(spacing: 11.pt) {
+                            FormatMark(id: Family.allCases.lazy.compactMap { past.choices[$0]?.to }.first ?? "", tall: 26)
+                            VStack(alignment: .leading, spacing: 1.5.pt) {
+                                Text(past.title).font(Paint.font(13, .medium)).foregroundStyle(Paint.ink).lineLimit(1).truncationMode(.middle)
+                                Text("\(Sizes.day(past.at)), \(past.place.said)").font(Paint.font(12)).foregroundStyle(Paint.ink3).lineLimit(1)
+                            }
+                            Spacer(minLength: 6.pt)
+                            KitIconButton("xmark", "Forget this", over: Paint.bad) { store.forget(past) }
+                        }
+                        .padding(.leading, 13.pt).padding(.trailing, 8.pt).frame(height: 46.pt)
+                    }
+                }
+            }
         }
-        .padding(14.pt)
-        .modifier(SettingsKit.Surface())
+        .setting("recent")
     }
 
-    private func row<C: View>(_ title: String, @ViewBuilder _ control: () -> C) -> some View {
-        HStack {
-            Text(title).font(.system(size: 13.pt))
-            Spacer()
-            control()
-        }
-    }
-}
+    // MARK: Commands
 
-/// Where each command is, and what it says it can do.
-struct CommandsPage: View {
-    @ObservedObject var store: Store
-    let actions: Actions
-
-    var body: some View {
+    /// Where each command is, and what it says it can make.
+    @ViewBuilder private var commands: some View {
         ForEach(Tools.names, id: \.self) { name in
             let c = store.catalog.capabilities(name), path = Tools.path(name)
-            HStack(alignment: .firstTextBaseline, spacing: 10.pt) {
-                Circle().fill(c != nil ? Theme.green : store.loaded ? Theme.red : Color.secondary).frame(width: 7.pt, height: 7.pt)
-                VStack(alignment: .leading, spacing: 2.pt) {
-                    Text(name).font(.system(size: 13.pt, weight: .semibold, design: .monospaced))
-                    Text(path.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? "Not installed").font(.system(size: 11.pt)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            VStack(alignment: .leading, spacing: 12.pt) {
+                HStack(spacing: 12.pt) {
+                    KitTile("terminal", c != nil ? Paint.green : store.loaded ? Paint.bad : Paint.slate, side: 38)
+                    VStack(alignment: .leading, spacing: 2.pt) {
+                        Text(c.map { "\(name) \($0.version)" } ?? name).font(Paint.font(14.5, .semibold)).foregroundStyle(Paint.ink)
+                        Text(path.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? "Not installed").font(Paint.font(12)).foregroundStyle(path == nil ? Paint.bad : Paint.ink3).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                    }
+                    Spacer(minLength: 8.pt)
+                    if let c { Text("\(c.pairs.filter(\.available).count) of \(c.pairs.count) conversions").font(Paint.font(12.5)).foregroundStyle(Paint.ink2).monospacedDigit() }
+                    else { Text(store.problems[name] ?? "Reading").font(Paint.font(12.5)).foregroundStyle(store.loaded ? Paint.bad : Paint.ink2) }
                 }
-                Spacer(minLength: 8.pt)
                 if let c {
-                    Text("\(c.version)  \u{00B7}  \(c.pairs.count) conversions").font(.system(size: 11.pt)).foregroundStyle(.secondary).monospacedDigit()
-                } else {
-                    Text(store.problems[name] ?? "Reading").font(.system(size: 11.pt)).foregroundStyle(store.loaded ? Theme.red : .secondary)
+                    let made = c.pairs.filter(\.available).map(\.to).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+                    HStack(spacing: 7.pt) { ForEach(made.prefix(12), id: \.self) { FormatMark(id: $0, tall: 36).help(Names.format($0)) } }
                 }
-                IconButton(symbol: "doc.on.doc", label: "Copy \(name) --help") { actions.copy("\(name) --help") }
+                KitCommandBox("\(name) --help", copy: actions.copy)
             }
-            .padding(12.pt)
-            .modifier(SettingsKit.Surface())
+            .padding(14.pt).modifier(KitCard())
         }
         .setting("commands")
     }
-}
 
-struct KeysPage: View {
-    var body: some View {
-        VStack(spacing: 7.pt) {
+    // MARK: Keys
+
+    @ViewBuilder private var keys: some View {
+        KitSettings {
             ForEach(Keys.table, id: \.keys) { k in
                 HStack {
-                    Text(k.does).font(.system(size: 12.5.pt))
-                    Spacer()
-                    Text(k.keys).font(.system(size: 11.5.pt, weight: .medium, design: .rounded))
-                        .padding(.horizontal, 7.pt).padding(.vertical, 2.pt)
-                        .background(RoundedRectangle(cornerRadius: 5.pt).fill(Color.primary.opacity(0.08)))
+                    Text(k.does).font(Paint.font(13)).foregroundStyle(Paint.ink)
+                    Spacer(minLength: 8.pt)
+                    HStack(spacing: 5.pt) {
+                        let parts = k.keys.components(separatedBy: " to "), many = k.keys.components(separatedBy: ", ")
+                        if parts.count == 2 { KitKey(parts[0]); Text("to").font(Paint.font(12)).foregroundStyle(Paint.ink3); KitKey(parts[1]) }
+                        else { ForEach(k.keys.hasSuffix(",") ? [k.keys] : many, id: \.self) { KitKey($0) } }
+                    }
                 }
+                .padding(.horizontal, 14.pt).frame(height: 38.pt)
             }
         }
-        .padding(14.pt)
-        .modifier(SettingsKit.Surface())
         .setting("keys")
     }
 }
